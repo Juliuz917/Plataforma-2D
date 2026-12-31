@@ -30,6 +30,7 @@ public class Enemigo extends Entidad {
         SLIME_AZUL(20, 3, 15, 2.0, 0x00AAFF, false),   // Rápido, poca vida
         SLIME_GRIS(80, 12, 60, 0.6, 0x888888, false),  // Tanque, mucha vida
         SLIME_DORADO(35, 5, 40, 1.8, 0xFFD700, false), // Dorado, raro, da muchas monedas
+        ARQUERO(25, 8, 30, 0.7, 0x0088FF, false),       // Arquero a distancia, dispara flechas
         JEFE(300, 25, 200, 1.2, 0xAA00AA, true);       // Jefe final
 
         public final int vida;
@@ -56,6 +57,9 @@ public class Enemigo extends Entidad {
     private double velX = 0, velY = 0;
     private boolean moviendose = false;
     private final double velocidadBase; // Velocidad base del tipo de enemigo
+    private double knockbackX = 0, knockbackY = 0; // Retroceso al recibir golpe
+    private int tickKnockback = 0; // Cuántos frames dura el knockback
+    private int tickCooldownDisparo = 0; // Cooldown de disparo para arqueros
 
     public Enemigo(double x, double y, Sprite sprite, TipoEnemigo tipo, Jugador objetivo, Nivel nivelRef) {
         super(x, y, sprite);
@@ -110,25 +114,38 @@ public class Enemigo extends Entidad {
         int rangoDeteccion = esJefe ? 350 : 220;
         int tickIAFrecuencia = esJefe ? 5 : 10;
 
-        if (tickIA >= tickIAFrecuencia) {
-            tickIA = 0;
-
-            double dx = objetivo.getX() - x;
-            double dy = objetivo.getY() - y;
-            double dist = Math.sqrt(dx * dx + dy * dy);
-
-            if (dist > 0 && dist < rangoDeteccion) {
-                targetVelX = (dx / dist) * velocidadBase;
-                targetVelY = (dy / dist) * velocidadBase;
-                moviendose = true;
+        // Si hay knockback activo, priorizarlo sobre la IA
+        if (tickKnockback > 0) {
+            tickKnockback--;
+            x += knockbackX;
+            y += knockbackY;
+            knockbackX *= 0.85; // Fricción del knockback
+            knockbackY *= 0.85;
+            if (tickKnockback == 0) {
+                knockbackX = 0;
+                knockbackY = 0;
             }
-        }
+        } else {
+            if (tickIA >= tickIAFrecuencia) {
+                tickIA = 0;
 
-        // Interpolar velocidad actual hacia objetivo (suavizado de movimiento)
-        velX += (targetVelX - velX) * 0.3;
-        velY += (targetVelY - velY) * 0.3;
-        x += velX;
-        y += velY;
+                double dx = objetivo.getX() - x;
+                double dy = objetivo.getY() - y;
+                double dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist > 0 && dist < rangoDeteccion) {
+                    targetVelX = (dx / dist) * velocidadBase;
+                    targetVelY = (dy / dist) * velocidadBase;
+                    moviendose = true;
+                }
+            }
+
+            // Interpolar velocidad actual hacia objetivo (suavizado de movimiento)
+            velX += (targetVelX - velX) * 0.3;
+            velY += (targetVelY - velY) * 0.3;
+            x += velX;
+            y += velY;
+        }
 
         // Daño al jugador por contacto (con cooldown)
         if (colisiona(objetivo) && tickAtaque >= COOLDOWN_ATAQUE) {
@@ -156,7 +173,24 @@ public class Enemigo extends Entidad {
     }
 
     public void recibirDanio(int cantidad) {
+        // Sobrecarga sin dirección: knockback neutral (hacia arriba)
+        recibirDanio(cantidad, 0, -1);
+    }
+
+    /**
+     * Recibe daño y aplica knockback (retroceso) basado en la dirección del ataque.
+     * @param cantidad Daño a recibir
+     * @param dirX Dirección X del ataque (-1 a 1)
+     * @param dirY Dirección Y del ataque (-1 a 1)
+     */
+    public void recibirDanio(int cantidad, double dirX, double dirY) {
         vida -= cantidad;
+        // Aplicar knockback: el enemigo es empujado en dirección opuesta al ataque
+        int fuerzaKnockback = esJefe ? 3 : 6; // Jefe resiste más el knockback
+        knockbackX = dirX * fuerzaKnockback;
+        knockbackY = dirY * fuerzaKnockback;
+        tickKnockback = 10; // Duración del knockback en frames
+
         if (vida <= 0) {
             eliminado = true;
             Juego.getAudio().reproducir(esJefe ? AudioManager.SFX_JEFE : AudioManager.SFX_GOLPE);
@@ -261,6 +295,9 @@ public class Enemigo extends Entidad {
     public int getRecompensaExp() { return recompensaExp; }
     public TipoEnemigo getTipo() { return tipo; }
     public boolean esJefe() { return esJefe; }
+    public int getTickCooldownDisparo() { return tickCooldownDisparo; }
+    public void decrementarCooldownDisparo() { if (tickCooldownDisparo > 0) tickCooldownDisparo--; }
+    public void resetearCooldownDisparo() { tickCooldownDisparo = 90; } // 1.5 segundos a 60 FPS
 
     @Override
     public void construirRenderState(RenderState rs, Pantalla pantalla) {

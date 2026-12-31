@@ -20,6 +20,7 @@ public class Teclado implements KeyEventDispatcher {
     public boolean espacio;
     public boolean shift;
     public boolean ataque; // Tecla J o Z
+    public boolean ataqueGiratorio; // Tecla X - ataque en área circular
     
     // Controles del juego - edge detection (presionado este frame)
     public boolean arribaPresionado;
@@ -31,6 +32,7 @@ public class Teclado implements KeyEventDispatcher {
     public boolean espacioPresionado;
     public boolean shiftPresionado;
     public boolean ataquePresionado;
+    public boolean ataqueGiratorioPresionado;
     public boolean wPresionado;
     public boolean sPresionado;
     public boolean tPresionado;
@@ -66,6 +68,7 @@ public class Teclado implements KeyEventDispatcher {
         boolean nuevaEspacio = teclas[KeyEvent.VK_SPACE];
         boolean nuevaShift = teclas[KeyEvent.VK_SHIFT];
         boolean nuevaAtaque = teclas[KeyEvent.VK_J] || teclas[KeyEvent.VK_Z];
+        boolean nuevaAtaqueGiratorio = teclas[KeyEvent.VK_X];
         
         // Edge detection: detectar si se acaba de presionar (era false, ahora true)
         arribaPresionado = nuevaArriba && !arriba;
@@ -77,6 +80,7 @@ public class Teclado implements KeyEventDispatcher {
         espacioPresionado = nuevaEspacio && !espacio;
         shiftPresionado = nuevaShift && !shift;
         ataquePresionado = nuevaAtaque && !ataque;
+        ataqueGiratorioPresionado = nuevaAtaqueGiratorio && !ataqueGiratorio;
         wPresionado = teclas[KeyEvent.VK_W] && !teclasPrevias[KeyEvent.VK_W];
         sPresionado = teclas[KeyEvent.VK_S] && !teclasPrevias[KeyEvent.VK_S];
         tPresionado = teclas[KeyEvent.VK_T] && !teclasPrevias[KeyEvent.VK_T];
@@ -91,6 +95,7 @@ public class Teclado implements KeyEventDispatcher {
         espacio = nuevaEspacio;
         shift = nuevaShift;
         ataque = nuevaAtaque;
+        ataqueGiratorio = nuevaAtaqueGiratorio;
     }
     
     // Verificar si una tecla se acaba de presionar (edge detection)

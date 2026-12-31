@@ -6,6 +6,8 @@ import entidades.EmisorParticulas;
 import entidades.Jugador;
 import entidades.Moneda;
 import entidades.OrbeXP;
+import entidades.Proyectil;
+import entidades.PowerUp;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
@@ -32,6 +34,7 @@ public class Nivel {
     private int[] tiles;
     private List<Entidad> entidades;
     private List<Enemigo> enemigos;
+    private List<Proyectil> proyectiles;
     private Jugador jugador;
     private Random random;
 
@@ -44,6 +47,11 @@ public class Nivel {
     private int tickSpawn = 0;
     private final int TICKS_ENTRE_SPAWN = 120; // 2 segundos a 60 FPS
     private boolean oleadaActiva = false;
+
+    // Spawn de power-ups (aparecen aleatoriamente)
+    private int tickSpawnPowerUp = 0;
+    private final int TICKS_ENTRE_SPAWN_POWER_UP = 1800; // 30 segundos
+    private final int MAX_POWER_UPS = 2;
 
     // Arbustos decorativos (posiciones en píxeles del mundo)
     private List<int[]> arbustos;
@@ -64,6 +72,7 @@ public class Nivel {
         this.tiles = new int[ancho * alto];
         this.entidades = new ArrayList<>();
         this.enemigos = new ArrayList<>();
+        this.proyectiles = new ArrayList<>();
         this.arbustos = new ArrayList<>();
         this.random = new Random();
 
@@ -237,6 +246,19 @@ public class Nivel {
             iniciarOleada(oleadaActual + 1);
         }
 
+        // --- Spawn de power-ups aleatorios ---
+        tickSpawnPowerUp++;
+        if (tickSpawnPowerUp >= TICKS_ENTRE_SPAWN_POWER_UP) {
+            tickSpawnPowerUp = 0;
+            int powerUpsActivos = 0;
+            for (Entidad e : entidades) {
+                if (e instanceof PowerUp) powerUpsActivos++;
+            }
+            if (powerUpsActivos < MAX_POWER_UPS) {
+                spawnPowerUp();
+            }
+        }
+
         // --- Actualizar entidades ---
         for (int i = entidades.size() - 1; i >= 0; i--) {
             Entidad e = entidades.get(i);
@@ -256,6 +278,32 @@ public class Nivel {
             } else {
                 e.actualizar();
                 resolverColisionTiles(e);
+
+                // Decrementar cooldown de disparo para arqueros
+                if (e instanceof Enemigo) {
+                    ((Enemigo) e).decrementarCooldownDisparo();
+                }
+
+                // Si es arquero, disparar proyectil ocasionalmente
+                if (e instanceof Enemigo && ((Enemigo) e).getTipo() == Enemigo.TipoEnemigo.ARQUERO) {
+                    dispararProyectilArquero((Enemigo) e);
+                }
+            }
+        }
+
+        // --- Actualizar proyectiles y manejar colisión con jugador ---
+        for (int i = proyectiles.size() - 1; i >= 0; i--) {
+            Proyectil p = proyectiles.get(i);
+            p.actualizar();
+            if (p.estaEliminado()) {
+                proyectiles.remove(i);
+            } else if (p.colisiona(jugador) && !jugador.estaInvencible()) {
+                jugador.recibirDanio(p.getDaño());
+                proyectiles.remove(i);
+                // Partículas de impacto
+                if (emisorParticulas != null) {
+                    emisorParticulas.emitirImpacto((float) p.getX(), (float) p.getY(), 4);
+                }
             }
         }
 
@@ -289,6 +337,8 @@ public class Nivel {
             tipo = Enemigo.TipoEnemigo.SLIME_GRIS;
         } else if (oleadaActual >= 8 && random.nextDouble() < 0.15) {
             tipo = Enemigo.TipoEnemigo.SLIME_DORADO; // Raro, aparece en oleadas 8+
+        } else if (oleadaActual >= 6 && random.nextDouble() < 0.2) {
+            tipo = Enemigo.TipoEnemigo.ARQUERO; // Arquero a distancia, aparece en oleadas 6+
         } else {
             tipo = Enemigo.TipoEnemigo.SLIME_VERDE;
         }
@@ -301,6 +351,7 @@ public class Nivel {
             case SLIME_GRIS: spriteEnemigo = Sprite.enemigoTanque; break;
             case JEFE: spriteEnemigo = Sprite.jefe; break;
             case SLIME_DORADO: spriteEnemigo = Sprite.enemigoDorado; break;
+            case ARQUERO: spriteEnemigo = Sprite.enemigoRapido; break; // Usar sprite de rápido para arquero por ahora
             case SLIME_VERDE: default: spriteEnemigo = Sprite.enemigo; break;
         }
 
@@ -344,6 +395,59 @@ public class Nivel {
         OrbeXP vidaOrb = new OrbeXP(x, y, 0, jugador);
         vidaOrb.setTipoVida(true);
         entidades.add(vidaOrb);
+    }
+
+    /**
+     * Hace que un enemigo arquero dispare un proyectil hacia el jugador.
+     */
+    private void dispararProyectilArquero(Enemigo arquero) {
+        // Cooldown de disparo: 1.5 segundos entre disparos
+        if (arquero.getTickCooldownDisparo() > 0) return;
+
+        double dx = jugador.getX() + jugador.getAncho() / 2.0 - (arquero.getX() + arquero.getAncho() / 2.0);
+        double dy = jugador.getY() + jugador.getAlto() / 2.0 - (arquero.getY() + arquero.getAlto() / 2.0);
+        double dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > 0 && dist < 300) { // Rango de detección del arquero
+            dx = (dx / dist);
+            dy = (dy / dist);
+            Proyectil flecha = new Proyectil(
+                arquero.getX() + arquero.getAncho() / 2.0,
+                arquero.getY() + arquero.getAlto() / 2.0,
+                dx, dy, // Dirección normalizada
+                4.0,  // Velocidad
+                8,    // Daño
+                Sprite.flechaProyectil
+            );
+            proyectiles.add(flecha);
+            entidades.add(flecha);
+            arquero.resetearCooldownDisparo();
+        }
+    }
+
+    /**
+     * Spawnea un power-up aleatorio en una posición transitable del nivel.
+     */
+    private void spawnPowerUp() {
+        int intentos = 0;
+        int x, y;
+        do {
+            x = random.nextInt(ancho - 4) + 2;
+            y = random.nextInt(alto - 4) + 2;
+            intentos++;
+            if (intentos > 100) return;
+        } while (!esTransitable(x, y) || distanciaAlJugador(x, y) < 10);
+
+        // Elegir tipo de power-up aleatorio
+        PowerUp.TipoPowerUp[] tipos = PowerUp.TipoPowerUp.values();
+        PowerUp.TipoPowerUp tipo = tipos[random.nextInt(tipos.length)];
+
+        PowerUp powerUp = new PowerUp(
+            x * LADO_TILE, y * LADO_TILE,
+            tipo, jugador
+        );
+        entidades.add(powerUp);
+        System.out.println("Power-up spawneado: " + tipo.nombre);
     }
 
     private double distanciaAlJugador(int tx, int ty) {

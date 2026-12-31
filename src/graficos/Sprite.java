@@ -72,6 +72,7 @@ public final class Sprite {
     public static Sprite particulaDorada; // Partícula dorada (XP)
     public static Sprite sombraSprite; // Sombra pre-renderizada para entidades (rendimiento)
     public static Sprite estela;       // Estela de movimiento para dash/enemigo rápido
+    public static Sprite flechaProyectil; // Flecha/proyectil para enemigo arquero
     
     static {
         inicializarSpritesProgramaticos();
@@ -98,6 +99,7 @@ public final class Sprite {
         enemigoTanque = crearEnemigoTanque(32, 0x888888); // Slime gris grueso
         jefe = crearJefe(48, 0xAA00AA); // Jefe morado más grande
         enemigoDorado = crearEnemigoDorado(32, 0xFFD700); // Slime dorado raro
+        flechaProyectil = crearFlechaProyectil(8, 0xFF5500); // Flecha naranja para arquero
         corazon = crearCorazon(32);
         moneda = crearMoneda(32);
         xpOrb = crearXPOrb(32);
@@ -1460,6 +1462,51 @@ public final class Sprite {
         // Crear nuevo Sprite y copiar píxeles
         Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
         System.arraycopy(pix, 0, s.pixeles, 0, pix.length);
+        return s;
+    }
+
+    /**
+     * Crea un sprite de flecha/proyectil para el enemigo arquero.
+     * Una flecha pequeña puntiaguda con vena en el centro.
+     */
+    private static Sprite crearFlechaProyectil(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int cr = (color >> 16) & 0xFF;
+        int cg = (color >> 8) & 0xFF;
+        int cb = color & 0xFF;
+
+        // Cuerpo de la flecha (triángulo apuntando a la derecha)
+        for (int y = -3; y <= 3; y++) {
+            int anchoPunta = 3 - Math.abs(y);
+            for (int x = -3; x <= anchoPunta; x++) {
+                int px = cx + x;
+                int py = cy + y;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFF000000 | (cr << 16) | (cg << 8) | cb;
+                }
+            }
+        }
+        // Punta de la flecha (más oscura)
+        for (int y = -1; y <= 1; y++) {
+            int px = cx + 3;
+            int py = cy + y;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFF000000 | (Math.max(0, cr - 40) << 16) | (Math.max(0, cg - 40) << 8) | Math.max(0, cb - 40);
+            }
+        }
+        // Pluma trasera (líneas en la cola)
+        for (int y = -2; y <= 2; y++) {
+            int px = cx - 3;
+            int py = cy + y;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFAAAAAA;
+            }
+        }
+
         return s;
     }
 }

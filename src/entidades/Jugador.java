@@ -30,6 +30,23 @@ public class Jugador extends Entidad {
     private int tickCarga = 0;
     private final int TICKS_CARGA_MAX = 60; // 1 segundo para cargar ataque
 
+    // Ataque giratorio (tecla X)
+    private int tickAtaqueGiratorio = 0;
+    private final int COOLDOWN_ATAQUE_GIRATORIO = 120; // 2 segundos
+    private final int RANGO_ATAQUE_GIRATORIO = 70; // Área circular más grande
+    private final int DAÑO_ATAQUE_GIRATORIO = 15; // Daño base del ataque giratorio
+
+    // Sistema de críticos
+    private final double PROBABILIDAD_CRITICO = 0.15; // 15% de probabilidad
+    private final int MULTIPLICADOR_CRITICO = 2; // 2x daño en crítico
+
+    // Power-ups activos
+    private int tickPowerUpVelocidad = 0;
+    private int tickPowerUpDaño = 0;
+    private int tickPowerUpAtaqueRapido = 0;
+    private double velocidadBase; // Para restaurar al expirar power-up
+    private int cooldownBase; // Para restaurar al expirar power-up ataque rápido
+
     // Invencibilidad tras recibir daño
     private int tickInvencibilidad = 0;
     private final int DURACION_INVENCIBILIDAD = 60; // 1 segundo a 60 FPS
@@ -63,6 +80,8 @@ public class Jugador extends Entidad {
     public Jugador(double x, double y, Sprite sprite, Teclado teclado) {
         super(x, y, sprite);
         this.teclado = teclado;
+        this.velocidadBase = velocidad;
+        this.cooldownBase = COOLDOWN_ATAQUE;
     }
 
     public void setEmisorParticulas(EmisorParticulas emisor) {
@@ -157,6 +176,11 @@ public class Jugador extends Entidad {
             iniciarAtaque(false);
         }
 
+        // Ataque giratorio con X (área circular, daño a todos los alrededores)
+        if (teclado.ataqueGiratorioPresionado && tickAtaque == 0 && tickAtaqueGiratorio == 0) {
+            iniciarAtaqueGiratorio();
+        }
+
         // Actualizar dirección de ataque basada en la última dirección de movimiento
         if (moviendose) {
             direccionAtaque = direccion;
@@ -176,12 +200,43 @@ public class Jugador extends Entidad {
             }
         }
 
+        // --- Cooldown de ataque giratorio ---
+        if (tickAtaqueGiratorio > 0) {
+            tickAtaqueGiratorio--;
+        }
+
+        // --- Power-ups temporales ---
+        if (tickPowerUpVelocidad > 0) {
+            tickPowerUpVelocidad--;
+            if (tickPowerUpVelocidad == 0) {
+                velocidad = velocidadBase; // Restaurar velocidad base
+                System.out.println("Power-up VELOCIDAD expiró");
+            }
+        }
+        if (tickPowerUpDaño > 0) {
+            tickPowerUpDaño--;
+            if (tickPowerUpDaño == 0) {
+                System.out.println("Power-up DAÑO expiró");
+            }
+        }
+        if (tickPowerUpAtaqueRapido > 0) {
+            tickPowerUpAtaqueRapido--;
+            if (tickPowerUpAtaqueRapido == 0) {
+                System.out.println("Power-up ATAQUE RÁPIDO expiró");
+            }
+        }
+
         actualizarSprite();
     }
 
     private void iniciarAtaque(boolean cargado) {
         this.ataqueCargado = cargado;
-        int cooldownEfectivo = Math.max(5, COOLDOWN_ATAQUE - cooldownReduccion);
+        int cooldownEfectivo;
+        if (tickPowerUpAtaqueRapido > 0) {
+            cooldownEfectivo = 5; // Ataque casi instantáneo durante power-up
+        } else {
+            cooldownEfectivo = Math.max(5, COOLDOWN_ATAQUE - cooldownReduccion);
+        }
         tickAtaque = cooldownEfectivo;
         tickCarga = 0;
         // Generar partículas al iniciar ataque usando el pool
@@ -208,6 +263,84 @@ public class Jugador extends Entidad {
         }
         System.out.println("¡Ataque!" + (cargado ? " CARGADO!" : "") + " Dir: " + direccionAtaque);
         Juego.getAudio().reproducir(cargado ? AudioManager.SFX_SUBIDA_NIVEL : AudioManager.SFX_DISPARO);
+    }
+
+    /**
+     * Ataque giratorio: daña a todos los enemigos en un área circular alrededor del jugador.
+     * No consume carga, tiene su propio cooldown.
+     */
+    private void iniciarAtaqueGiratorio() {
+        tickAtaqueGiratorio = COOLDOWN_ATAQUE_GIRATORIO;
+        tickAtaque = COOLDOWN_ATAQUE; // Usar cooldown normal para animación visual
+
+        // Generar partículas de ataque giratorio (círculo completo)
+        int particulas = 20;
+        if (emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            emisorParticulas.emitirImpacto((float)cx, (float)cy, particulas);
+        } else if (nivelRef != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            for (int i = 0; i < particulas; i++) {
+                double angulo = (Math.PI * 2 * i) / particulas;
+                double vel = 2.0 + Math.random() * 2.0;
+                double px = cx + Math.cos(angulo) * 12;
+                double py = cy + Math.sin(angulo) * 12;
+                Particula p = new Particula(px, py, 0x00FFFF);
+                p.velocidadX = Math.cos(angulo) * vel;
+                p.velocidadY = Math.sin(angulo) * vel;
+                nivelRef.agregarEntidad(p);
+            }
+        }
+        System.out.println("¡ATAQUE GIRATORIO!");
+        Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
+
+        // Ejecutar daño giratorio inmediatamente
+        ejecutarAtaqueGiratorio();
+    }
+
+    /**
+     * Ejecuta el daño del ataque giratorio a todos los enemigos en rango circular.
+     */
+    private void ejecutarAtaqueGiratorio() {
+        if (nivelRef == null) return;
+
+        double cx = x + ancho / 2.0;
+        double cy = y + alto / 2.0;
+
+        List<Entidad> entidades = nivelRef.getEntidades();
+        for (int i = entidades.size() - 1; i >= 0; i--) {
+            Entidad e = entidades.get(i);
+            if (e instanceof Enemigo && !e.estaEliminado()) {
+                double ex = e.getX() + e.getAncho() / 2.0;
+                double ey = e.getY() + e.getAlto() / 2.0;
+                double dist = Math.sqrt((ex - cx) * (ex - cx) + (ey - cy) * (ey - cy));
+
+                if (dist < RANGO_ATAQUE_GIRATORIO) {
+                    boolean esCritico = Math.random() < PROBABILIDAD_CRITICO;
+                    int danio = esCritico ? DAÑO_ATAQUE_GIRATORIO * MULTIPLICADOR_CRITICO : DAÑO_ATAQUE_GIRATORIO;
+                    ((Enemigo) e).recibirDanio(danio);
+
+                    // Knockback radial desde el jugador
+                    double kx = ex - cx;
+                    double ky = ey - cy;
+                    double kdist = Math.sqrt(kx * kx + ky * ky);
+                    if (kdist > 0) {
+                        kx /= kdist;
+                        ky /= kdist;
+                    } else {
+                        kx = 1; ky = 0;
+                    }
+                    ((Enemigo) e).recibirDanio(0, kx, ky); // 0 daño, solo knockback
+                    // Nota: recibirDanio(0,...) no mata al enemigo pero aplica knockback
+                    // Como recibirDanio con cantidad<=0 no mata, necesitamos knockback puro
+                    // Pero recibirDanio(0,...) restará 0 vida, lo cual es seguro
+
+                    System.out.println("¡Giratorio golpeó! Daño: " + danio + (esCritico ? " CRÍTICO!" : ""));
+                }
+            }
+        }
     }
 
     private void generarParticulasAtaque() {
@@ -253,6 +386,10 @@ public class Jugador extends Entidad {
 
         int rango = ataqueCargado ? RANGO_ATAQUE + 20 : RANGO_ATAQUE;
         int danio = ataqueCargado ? ataque * 2 : ataque;
+        // Aplicar multiplicador de daño por power-up
+        if (tickPowerUpDaño > 0) {
+            danio = (int) (danio * 1.5);
+        }
 
         switch (direccionAtaque) {
             case 0: offsetY = rango; break; // abajo
@@ -274,8 +411,20 @@ public class Jugador extends Entidad {
                 double dist = Math.sqrt((ex - ataqueX) * (ex - ataqueX) + (ey - ataqueY) * (ey - ataqueY));
 
                 if (dist < rango) {
-                    ((Enemigo) e).recibirDanio(danio);
-                    System.out.println("¡Golpe!" + (ataqueCargado ? " CARGADO!" : "") + " Enemigo vida: " + ((Enemigo) e).getVida());
+                    boolean esCritico = Math.random() < PROBABILIDAD_CRITICO;
+                    int danioFinal = esCritico ? danio * MULTIPLICADOR_CRITICO : danio;
+                    // Calcular dirección del knockback desde el jugador hacia el enemigo
+                    double kx = ex - cx;
+                    double ky = ey - cy;
+                    double kdist = Math.sqrt(kx * kx + ky * ky);
+                    if (kdist > 0) {
+                        kx /= kdist;
+                        ky /= kdist;
+                    } else {
+                        kx = 1; ky = 0;
+                    }
+                    ((Enemigo) e).recibirDanio(danioFinal, kx, ky);
+                    System.out.println("¡Golpe!" + (ataqueCargado ? " CARGADO!" : "") + (esCritico ? " CRÍTICO!" : "") + " Enemigo vida: " + ((Enemigo) e).getVida());
                 }
             }
         }
@@ -485,6 +634,25 @@ public class Jugador extends Entidad {
         if (this.cooldownReduccion < 0) this.cooldownReduccion = 0;
     }
 
+    // --- Power-ups ---
+    public void aplicarPowerUpVelocidad(float multiplicador, int duracionFrames) {
+        velocidad = velocidadBase * multiplicador;
+        tickPowerUpVelocidad = duracionFrames;
+    }
+
+    public void aplicarPowerUpDaño(float multiplicador, int duracionFrames) {
+        // El multiplicador se aplica en ejecutarAtaque(); aquí solo seteamos el temporizador
+        tickPowerUpDaño = duracionFrames;
+    }
+
+    public void aplicarPowerUpAtaqueRapido(int duracionFrames) {
+        tickPowerUpAtaqueRapido = duracionFrames;
+    }
+
+    public boolean tienePowerUpVelocidad() { return tickPowerUpVelocidad > 0; }
+    public boolean tienePowerUpDaño() { return tickPowerUpDaño > 0; }
+    public boolean tienePowerUpAtaqueRapido() { return tickPowerUpAtaqueRapido > 0; }
+
     // --- Emisor de partículas ---
     public EmisorParticulas getEmisorParticulas() { return emisorParticulas; }
 
@@ -492,6 +660,16 @@ public class Jugador extends Entidad {
     public boolean estaAtaqueCargado() { return ataqueCargado; }
     public int getTickCarga() { return tickCarga; }
     public int getTicksCargaMax() { return TICKS_CARGA_MAX; }
+
+    // --- Ataque giratorio ---
+    public boolean estaAtaqueGiratorio() { return tickAtaqueGiratorio > 0; }
+    public int getTickAtaqueGiratorio() { return tickAtaqueGiratorio; }
+    public int getCooldownAtaqueGiratorio() { return COOLDOWN_ATAQUE_GIRATORIO; }
+    public int getRangoAtaqueGiratorio() { return RANGO_ATAQUE_GIRATORIO; }
+
+    // --- Críticos ---
+    public double getProbabilidadCritico() { return PROBABILIDAD_CRITICO; }
+    public int getMultiplicadorCritico() { return MULTIPLICADOR_CRITICO; }
 
     @Override
     public void renderizar(Pantalla pantalla) {
@@ -560,6 +738,28 @@ public class Jugador extends Entidad {
         Sprite spriteAUsar = sprite;
         if (tickAtaque > 0 && tickAtaque <= COOLDOWN_ATAQUE - 5 && tickAtaque > COOLDOWN_ATAQUE - 10) {
             spriteAUsar = Sprite.jugadorAtacando;
+        }
+
+        // --- Ataque giratorio: círculo visual alrededor del jugador ---
+        if (tickAtaqueGiratorio > 0 && Sprite.ataqueCargadoSprite != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            BufferedImage imgGiratorio = Sprite.ataqueCargadoSprite.getImagen();
+            if (imgGiratorio != null) {
+                int numSegmentos = 12;
+                double radio = RANGO_ATAQUE_GIRATORIO;
+                long tiempo = pantalla.getTiempoAnimacion();
+                float alphaGiratorio = 0.4f + 0.3f * (float) Math.sin(tiempo * 0.2);
+                for (int i = 0; i < numSegmentos; i++) {
+                    double angulo = (Math.PI * 2 * i) / numSegmentos + (tiempo * 0.05);
+                    int gx = (int) (cx + Math.cos(angulo) * radio - Sprite.ataqueCargadoSprite.lado / 2.0);
+                    int gy = (int) (cy + Math.sin(angulo) * radio - Sprite.ataqueCargadoSprite.lado / 2.0);
+                    rs.entidades.add(new RenderState.EntitySnapshot(
+                        gx, gy, Sprite.ataqueCargadoSprite.lado, Sprite.ataqueCargadoSprite.lado,
+                        imgGiratorio, alphaGiratorio, false
+                    ));
+                }
+            }
         }
 
         if (spriteAUsar != null) {
