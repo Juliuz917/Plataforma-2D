@@ -1,0 +1,574 @@
+package entidades;
+
+import control.Teclado;
+import graficos.Pantalla;
+import graficos.RenderState;
+import graficos.Sprite;
+import niveles.Nivel;
+import audio.AudioManager;
+import Juego.Juego;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
+
+public class Jugador extends Entidad {
+    private Teclado teclado;
+    private double velocidad = 2.2;
+    private int vida = 100;
+    private int vidaMaxima = 100;
+    private int ataque = 10;
+    private int nivel = 1;
+    private int experiencia = 0;
+    private int expParaSiguienteNivel = 50;
+
+    // Combate
+    private int tickAtaque = 0;
+    private final int COOLDOWN_ATAQUE = 20; // frames a 60 FPS = ~0.33s
+    private final int RANGO_ATAQUE = 44; // píxeles
+    private int direccionAtaque = 2; // 0=abajo, 1=izquierda, 2=derecha, 3=arriba
+    private boolean ataqueCargado = false;
+    private int tickCarga = 0;
+    private final int TICKS_CARGA_MAX = 60; // 1 segundo para cargar ataque
+
+    // Invencibilidad tras recibir daño
+    private int tickInvencibilidad = 0;
+    private final int DURACION_INVENCIBILIDAD = 60; // 1 segundo a 60 FPS
+
+    // Dash
+    private int tickDash = 0;
+    private final int COOLDOWN_DASH = 90; // 1.5 segundos
+    private boolean dashActivo = false;
+    // Historial de posiciones para estela visual durante el dash
+    private final List<double[]> historialDash = new ArrayList<>();
+    private final int MAX_HISTORIAL_DASH = 6;
+
+    // Movimiento
+    private boolean moviendose = false;
+    private int direccion = 0; // 0=abajo, 1=izquierda, 2=derecha, 3=arriba
+
+    // Recursos
+    private int monedas = 0;
+    // Reducción de cooldown de ataque por mejoras de tienda
+    private int cooldownReduccion = 0;
+
+    // Referencia al nivel para spawn de orbes XP y partículas
+    private Nivel nivelRef;
+
+    // Emisor de partículas (pool reutilizable)
+    private EmisorParticulas emisorParticulas;
+
+    // Animación suave: tiempo del último frame para bobbing
+    private long ultimoTiempoAnimacion = 0;
+
+    public Jugador(double x, double y, Sprite sprite, Teclado teclado) {
+        super(x, y, sprite);
+        this.teclado = teclado;
+    }
+
+    public void setEmisorParticulas(EmisorParticulas emisor) {
+        this.emisorParticulas = emisor;
+    }
+
+    public void setNivel(Nivel nivel) {
+        this.nivelRef = nivel;
+    }
+
+    @Override
+    public void actualizar() {
+        moviendose = false;
+        double dx = 0, dy = 0;
+
+        // --- Movimiento ---
+        if (teclado.arriba) {
+            dy = -velocidad;
+            direccion = 3;
+            moviendose = true;
+        }
+        if (teclado.abajo) {
+            dy = velocidad;
+            direccion = 0;
+            moviendose = true;
+        }
+        if (teclado.izquierda) {
+            dx = -velocidad;
+            direccion = 1;
+            moviendose = true;
+        }
+        if (teclado.derecha) {
+            dx = velocidad;
+            direccion = 2;
+            moviendose = true;
+        }
+
+        // Dash con Shift (si está disponible y no en cooldown)
+        if (teclado.shiftPresionado && tickDash == 0 && (dx != 0 || dy != 0)) {
+            dashActivo = true;
+            tickDash = COOLDOWN_DASH;
+            historialDash.clear();
+            dx *= 2.5;
+            dy *= 2.5;
+            // Pequeña invencibilidad durante el dash
+            tickInvencibilidad = 10;
+            Juego.getAudio().reproducir(AudioManager.SFX_DASH);
+        }
+
+        // Guardar posición para estela durante el dash
+        if (dashActivo) {
+            historialDash.add(new double[]{x, y});
+            if (historialDash.size() > MAX_HISTORIAL_DASH) {
+                historialDash.remove(0);
+            }
+        }
+
+        // Normalizar diagonal
+        if (dx != 0 && dy != 0) {
+            dx *= 0.7071;
+            dy *= 0.7071;
+        }
+
+        x += dx;
+        y += dy;
+
+        // --- Cooldown de ataque ---
+        if (tickAtaque > 0) {
+            tickAtaque--;
+            if (tickAtaque == 0) {
+                ataqueCargado = false; // Resetar ataque cargado al terminar
+            }
+            if (tickAtaque == COOLDOWN_ATAQUE - 5) {
+                // Frame de impacto - hacer daño y generar partículas
+                ejecutarAtaque();
+                generarParticulasAtaque();
+            }
+        }
+
+        // Iniciar ataque con J o Z (mantener presionado para cargar)
+        if (teclado.ataque && tickAtaque == 0) {
+            ataqueCargado = false;
+            tickCarga++;
+            if (tickCarga >= TICKS_CARGA_MAX) {
+                ataqueCargado = true;
+                tickCarga = 0;
+                iniciarAtaque(true); // Ataque cargado
+            }
+        } else if (!teclado.ataque && tickCarga > 0 && tickCarga < TICKS_CARGA_MAX) {
+            // Soltar antes de completar la carga = ataque normal
+            tickCarga = 0;
+            iniciarAtaque(false);
+        }
+
+        // Actualizar dirección de ataque basada en la última dirección de movimiento
+        if (moviendose) {
+            direccionAtaque = direccion;
+        }
+
+        // --- Invencibilidad ---
+        if (tickInvencibilidad > 0) {
+            tickInvencibilidad--;
+        }
+
+        // --- Cooldown de dash ---
+        if (tickDash > 0) {
+            tickDash--;
+            if (tickDash == 0) {
+                dashActivo = false;
+                historialDash.clear();
+            }
+        }
+
+        actualizarSprite();
+    }
+
+    private void iniciarAtaque(boolean cargado) {
+        this.ataqueCargado = cargado;
+        int cooldownEfectivo = Math.max(5, COOLDOWN_ATAQUE - cooldownReduccion);
+        tickAtaque = cooldownEfectivo;
+        tickCarga = 0;
+        // Generar partículas al iniciar ataque usando el pool
+        int particulas = cargado ? 12 : 6;
+        int velocidadParticula = cargado ? 3 : 2;
+        int colorParticula = cargado ? 0x00FFFF : 0xC0C0C0; // Cyan si cargado, gris si normal
+        if (emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            emisorParticulas.emitirImpacto((float)cx, (float)cy, particulas);
+        } else if (nivelRef != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            for (int i = 0; i < particulas; i++) {
+                double angulo = Math.random() * Math.PI * 2;
+                double vel = velocidadParticula + Math.random() * 2.0;
+                double px = cx + Math.cos(angulo) * 12;
+                double py = cy + Math.sin(angulo) * 12;
+                Particula p = new Particula(px, py, colorParticula);
+                p.velocidadX = Math.cos(angulo) * vel;
+                p.velocidadY = Math.sin(angulo) * vel;
+                nivelRef.agregarEntidad(p);
+            }
+        }
+        System.out.println("¡Ataque!" + (cargado ? " CARGADO!" : "") + " Dir: " + direccionAtaque);
+        Juego.getAudio().reproducir(cargado ? AudioManager.SFX_SUBIDA_NIVEL : AudioManager.SFX_DISPARO);
+    }
+
+    private void generarParticulasAtaque() {
+        if (emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            double offsetX = 0, offsetY = 0;
+
+            switch (direccionAtaque) {
+                case 0: offsetY = RANGO_ATAQUE; break; // abajo
+                case 3: offsetY = -RANGO_ATAQUE; break; // arriba
+                case 1: offsetX = -RANGO_ATAQUE; break; // izquierda
+                case 2: offsetX = RANGO_ATAQUE; break; // derecha
+            }
+            emisorParticulas.emitirImpacto((float)(cx + offsetX), (float)(cy + offsetY), 10);
+        } else if (nivelRef != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            double offsetX = 0, offsetY = 0;
+
+            switch (direccionAtaque) {
+                case 0: offsetY = RANGO_ATAQUE; break; // abajo
+                case 3: offsetY = -RANGO_ATAQUE; break; // arriba
+                case 1: offsetX = -RANGO_ATAQUE; break; // izquierda
+                case 2: offsetX = RANGO_ATAQUE; break; // derecha
+            }
+
+            for (int i = 0; i < 10; i++) {
+                double px = cx + offsetX + (Math.random() - 0.5) * 30;
+                double py = cy + offsetY + (Math.random() - 0.5) * 30;
+                Particula p = new Particula(px, py, 0xFFFFFF);
+                nivelRef.agregarEntidad(p);
+            }
+        }
+    }
+
+    private void ejecutarAtaque() {
+        if (nivelRef == null) return;
+
+        double cx = x + ancho / 2.0;
+        double cy = y + alto / 2.0;
+        double offsetX = 0, offsetY = 0;
+
+        int rango = ataqueCargado ? RANGO_ATAQUE + 20 : RANGO_ATAQUE;
+        int danio = ataqueCargado ? ataque * 2 : ataque;
+
+        switch (direccionAtaque) {
+            case 0: offsetY = rango; break; // abajo
+            case 3: offsetY = -rango; break; // arriba
+            case 1: offsetX = -rango; break; // izquierda
+            case 2: offsetX = rango; break; // derecha
+        }
+
+        double ataqueX = cx + offsetX;
+        double ataqueY = cy + offsetY;
+
+        // Verificar enemigos en rango (iterar hacia atrás para evitar ConcurrentModificationException)
+        List<Entidad> entidades = nivelRef.getEntidades();
+        for (int i = entidades.size() - 1; i >= 0; i--) {
+            Entidad e = entidades.get(i);
+            if (e instanceof Enemigo && !e.estaEliminado()) {
+                double ex = e.getX() + e.getAncho() / 2.0;
+                double ey = e.getY() + e.getAlto() / 2.0;
+                double dist = Math.sqrt((ex - ataqueX) * (ex - ataqueX) + (ey - ataqueY) * (ey - ataqueY));
+
+                if (dist < rango) {
+                    ((Enemigo) e).recibirDanio(danio);
+                    System.out.println("¡Golpe!" + (ataqueCargado ? " CARGADO!" : "") + " Enemigo vida: " + ((Enemigo) e).getVida());
+                }
+            }
+        }
+    }
+
+    private void actualizarSprite() {
+        // Usar sprite de ataque cuando está en el frame de impacto
+        if (tickAtaque > 0 && tickAtaque <= COOLDOWN_ATAQUE - 5 && tickAtaque > COOLDOWN_ATAQUE - 10) {
+            // Seleccionar sprite de ataque según la dirección (0=abajo, 1=izquierda, 2=derecha, 3=arriba)
+            switch (direccionAtaque) {
+                case 0: this.sprite = Sprite.jugadorAtacandoAbajo; break;
+                case 1: this.sprite = Sprite.jugadorAtacandoIzquierda; break;
+                case 2: this.sprite = Sprite.jugadorAtacandoDerecha; break;
+                case 3: this.sprite = Sprite.jugadorAtacandoArriba; break;
+                default: this.sprite = Sprite.jugadorAtacandoDerecha; break;
+            }
+        } else {
+            this.sprite = Sprite.jugador;
+        }
+    }
+
+    public void recibirDanio(int cantidad) {
+        if (tickInvencibilidad > 0) return; // Ignorar daño durante invencibilidad
+
+        vida -= cantidad;
+        if (vida < 0) vida = 0;
+        tickInvencibilidad = DURACION_INVENCIBILIDAD;
+
+        // Generar partículas de daño (rojas) usando el pool
+        if (emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            emisorParticulas.emitirDañoJugador((float)cx, (float)cy, 8);
+        } else if (nivelRef != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            for (int i = 0; i < 8; i++) {
+                double angulo = Math.random() * Math.PI * 2;
+                double vel = 1.0 + Math.random() * 2.0;
+                double px = cx + Math.cos(angulo) * 10;
+                double py = cy + Math.sin(angulo) * 10;
+                Particula p = new Particula(px, py, 0xFF0000);
+                p.velocidadX = Math.cos(angulo) * vel * 0.7;
+                p.velocidadY = Math.sin(angulo) * vel * 0.7;
+                nivelRef.agregarEntidad(p);
+            }
+        }
+        System.out.println("¡Jugador recibió daño! Vida: " + vida);
+        Juego.getAudio().reproducir(AudioManager.SFX_DAÑO_JUGADOR);
+    }
+
+    public void curar(int cantidad) {
+        vida += cantidad;
+        if (vida > vidaMaxima) vida = vidaMaxima;
+        // Partículas de curación (verdes) usando el pool
+        if (emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            emisorParticulas.emitirCuración((float)cx, (float)cy, 8);
+        } else if (nivelRef != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            for (int i = 0; i < 8; i++) {
+                double angulo = Math.random() * Math.PI * 2;
+                double vel = 1.0 + Math.random() * 2.0;
+                double px = cx + Math.cos(angulo) * 10;
+                double py = cy + Math.sin(angulo) * 10;
+                Particula p = new Particula(px, py, 0x00FF00);
+                p.velocidadX = Math.cos(angulo) * vel * 0.5;
+                p.velocidadY = Math.sin(angulo) * vel * 0.5;
+                nivelRef.agregarEntidad(p);
+            }
+        }
+    }
+
+    public void ganarExperiencia(int cantidad) {
+        experiencia += cantidad;
+        while (experiencia >= expParaSiguienteNivel) {
+            subirNivel();
+        }
+    }
+
+    private void subirNivel() {
+        nivel++;
+        experiencia -= expParaSiguienteNivel;
+        expParaSiguienteNivel = (int) (expParaSiguienteNivel * 1.5);
+        vidaMaxima += 20;
+        vida = vidaMaxima;
+        ataque += 3;
+        velocidad += 0.1;
+        // Partículas de subida de nivel (doradas) usando el pool
+        if (emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            emisorParticulas.emitirSubidaNivel((float)cx, (float)cy, 15);
+        } else if (nivelRef != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            for (int i = 0; i < 15; i++) {
+                double angulo = Math.random() * Math.PI * 2;
+                double vel = 1.0 + Math.random() * 3.0;
+                double px = cx + Math.cos(angulo) * 15;
+                double py = cy + Math.sin(angulo) * 15;
+                Particula p = new Particula(px, py, 0xFFD700);
+                p.velocidadX = Math.cos(angulo) * vel;
+                p.velocidadY = Math.sin(angulo) * vel;
+                nivelRef.agregarEntidad(p);
+            }
+        }
+        System.out.println("¡Subiste al nivel " + nivel + "! Ataque: " + ataque + ", Vel: " + velocidad);
+        Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
+    }
+
+    // Getters
+    public int getVida() { return vida; }
+    public int getVidaMaxima() { return vidaMaxima; }
+    public int getAtaque() { return ataque; }
+    public int getNivel() { return nivel; }
+    public int getExperiencia() { return experiencia; }
+    public int getExpParaSiguienteNivel() { return expParaSiguienteNivel; }
+    public double getVelocidad() { return velocidad; }
+    public boolean estaMoviendose() { return moviendose; }
+    public int getDireccion() { return direccion; }
+    public int getDireccionAtaque() { return direccionAtaque; }
+    public boolean estaAtacando() { return tickAtaque > 0 && tickAtaque <= COOLDOWN_ATAQUE - 5 && tickAtaque > COOLDOWN_ATAQUE - 10; }
+    public int getTickAtaque() { return tickAtaque; }
+    public int getTickInvencibilidad() { return tickInvencibilidad; }
+    public boolean estaInvencible() { return tickInvencibilidad > 0; }
+    public boolean estaDash() { return dashActivo; }
+    public int getTickDash() { return tickDash; }
+    public int getCooldownDash() { return COOLDOWN_DASH; }
+    public int getRangoAtaque() { return RANGO_ATAQUE; }
+
+    // --- Monedas ---
+    public int getMonedas() { return monedas; }
+    public void setMonedas(int monedas) {
+        this.monedas = monedas;
+        if (this.monedas < 0) this.monedas = 0;
+    }
+    public void agregarMoneda(int cantidad) {
+        monedas += cantidad;
+        if (monedas < 0) monedas = 0;
+        if (cantidad > 0 && emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            emisorParticulas.emitirMoneda((float)cx, (float)cy, 8);
+        }
+        if (cantidad > 0) {
+            Juego.getAudio().reproducir(AudioManager.SFX_MONEDA);
+        }
+    }
+
+    // --- Mejoras de tienda ---
+    public void aumentarVidaMaxima(int cantidad) {
+        vidaMaxima += cantidad;
+        vida += cantidad; // También curar al subir vida máxima
+        if (vida > vidaMaxima) vida = vidaMaxima;
+    }
+
+    public void aumentarAtaque(int cantidad) {
+        ataque += cantidad;
+    }
+
+    public void aumentarVelocidad(double cantidad) {
+        velocidad += cantidad;
+    }
+
+    public void reducirCooldownAtaque(int frames) {
+        // COOLDOWN_ATAQUE es final, no se puede cambiar. Usamos un modificador dinámico.
+        // Para simplicidad, reducimos el cooldown efectivo almacenando una penalidad.
+        // Aquí guardamos la reducción en un campo temporal que se usa en iniciarAtaque.
+        cooldownReduccion += frames;
+        if (cooldownReduccion < 0) cooldownReduccion = 0;
+    }
+
+    public int getCooldownReduccion() { return cooldownReduccion; }
+
+    // --- Setters para cargar partida guardada ---
+    public void setNivel(int nivel) {
+        this.nivel = nivel;
+        // Recalcular experiencia requerida para siguiente nivel basada en el nivel cargado
+        this.expParaSiguienteNivel = 50;
+        for (int i = 1; i < nivel; i++) {
+            this.expParaSiguienteNivel = (int) (this.expParaSiguienteNivel * 1.5);
+        }
+    }
+
+    public void setExperiencia(int experiencia) {
+        this.experiencia = experiencia;
+    }
+
+    public void setVidaMaxima(int vidaMaxima) {
+        this.vidaMaxima = vidaMaxima;
+        this.vida = vidaMaxima; // Restaurar vida completa al cargar
+    }
+
+    public void setAtaque(int ataque) {
+        this.ataque = ataque;
+    }
+
+    public void setVelocidad(double velocidad) {
+        this.velocidad = velocidad;
+    }
+
+    public void setCooldownReduccion(int cooldownReduccion) {
+        this.cooldownReduccion = cooldownReduccion;
+        if (this.cooldownReduccion < 0) this.cooldownReduccion = 0;
+    }
+
+    // --- Emisor de partículas ---
+    public EmisorParticulas getEmisorParticulas() { return emisorParticulas; }
+
+    // --- Ataque cargado ---
+    public boolean estaAtaqueCargado() { return ataqueCargado; }
+    public int getTickCarga() { return tickCarga; }
+    public int getTicksCargaMax() { return TICKS_CARGA_MAX; }
+
+    @Override
+    public void renderizar(Pantalla pantalla) {
+        // Durante invencibilidad, parpadeo suave usando tiempo (no frame counter)
+        if (tickInvencibilidad > 0) {
+            long tiempo = pantalla.getTiempoAnimacion();
+            // Parpadeo a ~15Hz (cada ~4 frames a 60 FPS) usando seno para suavidad
+            if (Math.sin(tiempo * 0.4) > 0) {
+                return; // Saltar dibujo para efecto de parpadeo
+            }
+        }
+
+        // Bobbing suave basado en TIEMPO REAL (no frames discretos)
+        int offsetY = 0;
+        if (moviendose && tickAtaque == 0) {
+            // Usar tiempo global de Pantalla para animación perfectamente suave
+            long tiempo = pantalla.getTiempoAnimacion();
+            // Frecuencia: ~8 ciclos por segundo, amplitud: 2 píxeles
+            offsetY = (int) (Math.sin(tiempo * 0.83) * 2.0);
+        }
+
+        // Aplicar offset temporalmente para el bobbing
+        double yOriginal = y;
+        y += offsetY;
+        super.renderizar(pantalla);
+        y = yOriginal;
+    }
+
+    @Override
+    public void construirRenderState(RenderState rs, Pantalla pantalla) {
+        // Durante invencibilidad, parpadeo suave usando tiempo
+        if (tickInvencibilidad > 0) {
+            long tiempo = pantalla.getTiempoAnimacion();
+            if (Math.sin(tiempo * 0.4) > 0) {
+                return; // Saltar dibujo para efecto de parpadeo
+            }
+        }
+
+        // Bobbing suave basado en TIEMPO REAL
+        int offsetY = 0;
+        if (moviendose && tickAtaque == 0) {
+            long tiempo = pantalla.getTiempoAnimacion();
+            offsetY = (int) (Math.sin(tiempo * 0.83) * 2.0);
+        }
+
+        // --- Estelas de dash (dibujadas detrás del jugador) ---
+        if (dashActivo && !historialDash.isEmpty() && Sprite.estela != null) {
+            BufferedImage imgEstela = Sprite.estela.getImagen();
+            if (imgEstela != null) {
+                int i = 0;
+                for (double[] pos : historialDash) {
+                    // Alpha decreciente: más transparente cuanto más viejo es el punto
+                    float alpha = 0.3f + (0.7f * i / Math.max(1, historialDash.size() - 1));
+                    int estelaX = (int) pos[0] + ancho / 2 - Sprite.estela.lado / 2;
+                    int estelaY = (int) pos[1] + alto / 2 - Sprite.estela.lado / 2;
+                    rs.entidades.add(new RenderState.EntitySnapshot(
+                        estelaX, estelaY, Sprite.estela.lado, Sprite.estela.lado,
+                        imgEstela, alpha, false
+                    ));
+                    i++;
+                }
+            }
+        }
+
+        // Sprite a usar (ataque o normal)
+        Sprite spriteAUsar = sprite;
+        if (tickAtaque > 0 && tickAtaque <= COOLDOWN_ATAQUE - 5 && tickAtaque > COOLDOWN_ATAQUE - 10) {
+            spriteAUsar = Sprite.jugadorAtacando;
+        }
+
+        if (spriteAUsar != null) {
+            BufferedImage img = spriteAUsar.getImagen();
+            if (img != null) {
+                rs.entidades.add(new RenderState.EntitySnapshot(
+                    (int)x, (int)y + offsetY, ancho, alto, img, 1.0f, false
+                ));
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+build/
+*.class
+*.jar
+*.out
+*.log
+.DS_Store
+Thumbs.db
+*.tmp

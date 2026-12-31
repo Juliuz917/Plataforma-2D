@@ -1,0 +1,793 @@
+package graficos;
+
+import java.awt.*;
+import java.awt.image.*;
+import java.util.*;
+import java.util.stream.*;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.ArrayList;
+
+/**
+ * Pantalla de renderizado con aceleración GPU real:
+ * - VolatileImage para buffer offscreen acelerado por GPU
+ * - Graphics2D con AlphaComposite para alpha blending por hardware
+ * - Caché de tiles como BufferedImage (drawImage directo, sin copia píxel a píxel)
+ * - Renderizado por lotes (batch) para minimizar cambios de estado
+ * - Screen shake con física de resorte suave
+ * - Fade transitions, overlays, sombras, gradientes
+ */
+public class Pantalla {
+    public static final int LADO_SPRITE = 32;
+    
+    private final int ancho;
+    private final int alto;
+    
+    // Buffer principal: VolatileImage (GPU) con fallback a BufferedImage (software)
+    private BufferedImage bufferSoftware;
+    private Graphics2D g2dSoftware;
+    private VolatileImage bufferVolatil;
+    private Graphics2D g2dVolatil;
+    private boolean usarVolatil = false;
+    private Graphics2D g2d; // Referencia al buffer activo (volatil o software)
+    
+    // Caché de tiles renderizados (Sprite -> BufferedImage)
+    private final Map<Sprite, BufferedImage> cacheTiles = new IdentityHashMap<>();
+    
+    // Screen shake - física de resorte suave
+    private int shakeDuracion = 0;
+    private float shakeIntensidad = 0f;
+    private float shakeOffsetX = 0f;
+    private float shakeOffsetY = 0f;
+    private float shakeVelX = 0f;
+    private float shakeVelY = 0f;
+    private static final float SHAKE_AMORTIGUACION = 0.85f;
+    private static final float SHAKE_RIGIDEZ = 0.3f;
+    private final Random shakeRandom = new Random();
+    
+    // Fade transition
+    private float fadeAlpha = 0f;
+    
+    // Compensación de cámara
+    private int compensacionX = 0;
+    private int compensacionY = 0;
+    
+    // Tiempo global para animaciones suaves
+    private long tiempoAnimacion = 0;
+    
+    // Colores precalculados para evitar allocations
+    private final Color colorTemp = new Color(0, 0, 0, 0);
+    
+    // Fuente bitmap para renderizado de texto
+    private FuenteBitmap fuenteBitmap;
+
+    // Sistema de iluminación dinámica (light map con gradientes radiales)
+    private SistemaIluminacion iluminacion;
+
+    // Post-proceso (vignette, bloom, color grading)
+    private PostProceso postProceso;
+
+    public Pantalla(int ancho, int alto) {
+        this.ancho = ancho;
+        this.alto = alto;
+        
+        // Buffer software con Graphics2D
+        bufferSoftware = new BufferedImage(ancho, alto, BufferedImage.TYPE_INT_ARGB_PRE);
+        g2dSoftware = bufferSoftware.createGraphics();
+        g2dSoftware.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2dSoftware.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2dSoftware.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        
+        // Intentar VolatileImage para aceleración por GPU
+        try {
+            GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
+            GraphicsDevice gd = ge.getDefaultScreenDevice();
+            GraphicsConfiguration gc = gd.getDefaultConfiguration();
+            bufferVolatil = gc.createCompatibleVolatileImage(ancho, alto, Transparency.TRANSLUCENT);
+            if (bufferVolatil != null) {
+                g2dVolatil = (Graphics2D) bufferVolatil.getGraphics();
+                g2dVolatil.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2dVolatil.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2dVolatil.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                usarVolatil = true;
+                g2d = g2dVolatil;
+                System.out.println("Pantalla: VolatileImage (GPU) activado");
+            }
+        } catch (Exception e) {
+            System.err.println("Pantalla: VolatileImage no disponible, usando software: " + e.getMessage());
+            usarVolatil = false;
+        }
+        
+        if (!usarVolatil) {
+            g2d = g2dSoftware;
+        }
+        
+        // Inicializar fuente bitmap para texto
+        fuenteBitmap = new FuenteBitmap(this);
+
+        // Inicializar sistema de iluminación (valores suaves para no oscurecer demasiado)
+        iluminacion = new SistemaIluminacion(ancho, alto);
+        iluminacion.setColorAmbiente(0xFF151525); // Noche oscura pero no negra
+        iluminacion.setOpacidadLuz(0.55f); // Opacidad reducida para mejor visibilidad
+
+        // Sin luces permanentes: los halos dañaban la legibilidad del mapa.
+        // La iluminación dinámica puede reactivarse desde el nivel en el futuro.
+        iluminacion.limpiarLuces();
+
+        // Inicializar post-proceso (valores reducidos para mejor FPS)
+        postProceso = new PostProceso(ancho, alto);
+        postProceso.setVignetteIntensidad(0.15f);
+        postProceso.setBloomIntensidad(0.05f);
+        postProceso.setBrillo(1.0f);
+
+        // Configurar sprite de sombra pre-renderizado para dibujar sombras sin RadialGradientPaint cada frame
+        setSombraSprite(Sprite.sombraSprite);
+    }
+
+    /**
+     * Actualiza la posición de la luz del jugador (primera luz agregada).
+     * Se llama desde EstadoJugando cada frame con la posición del jugador.
+     */
+    public void actualizarLuzJugador(float x, float y) {
+        if (!iluminacion.getLuces().isEmpty()) {
+            Luz l = iluminacion.getLuces().get(0);
+            l.setPosicion(x, y);
+        }
+    }
+
+    /**
+     * Devuelve el sistema de iluminación para acceso externo (ej. agregar luces de antorchas en Nivel).
+     */
+    public SistemaIluminacion getIluminacion() { return iluminacion; }
+
+    /**
+     * Aplica el light map como overlay sobre la escena renderizada.
+     * Debe llamarse al final de renderizarRenderState(), después de dibujar todo lo demás.
+     */
+    public void aplicarIluminacion(Graphics2D g) {
+        BufferedImage lm = iluminacion.obtenerLightMap();
+        if (lm == null) return;
+
+        // Dibujar el light map con SRC_OVER para oscurecer y resaltar luces
+        g.setComposite(AlphaComposite.SrcOver);
+        g.drawImage(lm, 0, 0, null);
+    }
+
+    /**
+     * Aplica efectos de post-proceso (vignette, bloom, color grading).
+     * Debe llamarse después de aplicarIluminacion().
+     */
+    public void aplicarPostProceso(Graphics2D g) {
+        postProceso.aplicar(g);
+    }
+
+    /**
+     * Devuelve el sistema de post-proceso para acceso externo.
+     */
+    public PostProceso getPostProceso() { return postProceso; }
+    
+    public int obtenerAncho() { return ancho; }
+    public int obtenerAlto() { return alto; }
+    
+    // Debe llamarse una vez por frame para actualizar tiempo y shake
+    public void actualizarFrame() {
+        tiempoAnimacion++;
+        actualizarShake();
+
+        // Actualizar light map si cambió algo
+        iluminacion.actualizar();
+        
+        // Validar VolatileImage si se está usando
+        if (usarVolatil && bufferVolatil != null) {
+            int validacion = bufferVolatil.validate(g2dVolatil.getDeviceConfiguration());
+            if (validacion == VolatileImage.IMAGE_INCOMPATIBLE) {
+                // Recrear si la configuración cambió
+                try {
+                    GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
+                    GraphicsDevice gd = ge.getDefaultScreenDevice();
+                    GraphicsConfiguration gc = gd.getDefaultConfiguration();
+                    bufferVolatil = gc.createCompatibleVolatileImage(ancho, alto, Transparency.TRANSLUCENT);
+                    g2dVolatil = (Graphics2D) bufferVolatil.getGraphics();
+                    g2dVolatil.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2d = g2dVolatil;
+                } catch (Exception e) {
+                    usarVolatil = false;
+                    g2d = g2dSoftware;
+                }
+            }
+        }
+    }
+    
+    public long getTiempoAnimacion() { return tiempoAnimacion; }
+    
+    // Limpiar buffer activo
+    public void limpiar() {
+        Graphics2D g = obtenerG2D();
+        // Usar clearRect en lugar de AlphaComposite.Clear para compatibilidad con VolatileImage
+        g.setComposite(AlphaComposite.Src);
+        g.setColor(new Color(0, 0, 0, 0));
+        g.fillRect(0, 0, ancho, alto);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+    
+    private Graphics2D obtenerG2D() {
+        // Retornar el g2d del buffer activo (ya validado en actualizarFrame())
+        // Nunca mezclar: si usarVolatil, dibujar siempre en bufferVolatil para que
+        // obtenerBufferFinal() muestre lo mismo que se dibujó.
+        return g2d;
+    }
+    
+    // ==================== DIBUJADO DE SPRITES CON ALPHA BLENDING POR GPU ====================
+    
+    // Dibujar un sprite usando drawImage (acelerado por GPU)
+    public void dibujarSprite(int x, int y, Sprite sprite, boolean fijo) {
+        int xp = x;
+        int yp = y;
+        if (!fijo) {
+            xp -= compensacionX + (int)shakeOffsetX;
+            yp -= compensacionY + (int)shakeOffsetY;
+        }
+        
+        // Culling básico
+        if (xp + sprite.lado < 0 || xp >= ancho || yp + sprite.lado < 0 || yp >= alto) {
+            return;
+        }
+        
+        Graphics2D g = obtenerG2D();
+        BufferedImage img = sprite.getImagen();
+        if (img != null) {
+            g.drawImage(img, xp, yp, null);
+        }
+    }
+    
+    // Dibujar sprite con alpha adicional (para partículas, flash, etc.)
+    public void dibujarSpriteConAlpha(int x, int y, Sprite sprite, float alphaExtra, boolean fijo) {
+        int xp = x;
+        int yp = y;
+        if (!fijo) {
+            xp -= compensacionX + (int)shakeOffsetX;
+            yp -= compensacionY + (int)shakeOffsetY;
+        }
+        
+        if (xp + sprite.lado < 0 || xp >= ancho || yp + sprite.lado < 0 || yp >= alto) {
+            return;
+        }
+        
+        Graphics2D g = obtenerG2D();
+        BufferedImage img = sprite.getImagen();
+        if (img != null) {
+            AlphaComposite composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alphaExtra);
+            g.setComposite(composite);
+            g.drawImage(img, xp, yp, null);
+            g.setComposite(AlphaComposite.SrcOver);
+        }
+    }
+    
+    // ==================== CACHÉ DE TILES OPTIMIZADO (drawImage directo) ====================
+    
+    // Dibujar tile usando caché: genera BufferedImage una vez, luego drawImage directo
+    public void dibujarTileConCache(Sprite sprite, int x, int y, boolean fijo) {
+        BufferedImage cached = cacheTiles.get(sprite);
+        if (cached == null) {
+            cached = new BufferedImage(sprite.lado, sprite.lado, BufferedImage.TYPE_INT_ARGB_PRE);
+            Graphics2D cg = cached.createGraphics();
+            cg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            BufferedImage spriteImg = sprite.getImagen();
+            if (spriteImg != null) {
+                cg.drawImage(spriteImg, 0, 0, null);
+            }
+            cg.dispose();
+            cacheTiles.put(sprite, cached);
+        }
+        
+        int dx = x;
+        int dy = y;
+        if (!fijo) {
+            dx -= compensacionX + (int)shakeOffsetX;
+            dy -= compensacionY + (int)shakeOffsetY;
+        }
+        
+        // Culling
+        int lado = sprite.lado;
+        if (dx + lado < 0 || dx >= ancho || dy + lado < 0 || dy >= alto) {
+            return;
+        }
+        
+        obtenerG2D().drawImage(cached, dx, dy, null);
+    }
+    
+    public void dibujarTileConCache(Sprite sprite, int x, int y) {
+        dibujarTileConCache(sprite, x, y, false);
+    }
+    
+    public void limpiarCacheTiles() {
+        cacheTiles.clear();
+    }
+    
+    /**
+     * Obtiene la imagen cacheada de un tile (para RenderState).
+     * Si no existe en caché, la genera y la guarda.
+     */
+    public BufferedImage obtenerTileCache(Sprite sprite) {
+        BufferedImage cached = cacheTiles.get(sprite);
+        if (cached == null) {
+            cached = new BufferedImage(sprite.lado, sprite.lado, BufferedImage.TYPE_INT_ARGB_PRE);
+            Graphics2D cg = cached.createGraphics();
+            cg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            BufferedImage spriteImg = sprite.getImagen();
+            if (spriteImg != null) {
+                cg.drawImage(spriteImg, 0, 0, null);
+            }
+            cg.dispose();
+            cacheTiles.put(sprite, cached);
+        }
+        return cached;
+    }
+    
+    // ==================== DIBUJADO DE FIGURAS (Graphics2D) ====================
+    
+    public void dibujarRectangulo(int x, int y, int w, int h, int color) {
+        if (w <= 0 || h <= 0) return;
+        Graphics2D g = obtenerG2D();
+        g.setColor(new Color(color, true));
+        g.fillRect(x, y, w, h);
+    }
+    
+    public void dibujarRectanguloDegradado(int x, int y, int w, int h, int colorArriba, int colorAbajo) {
+        if (w <= 0 || h <= 0) return;
+        Graphics2D g = obtenerG2D();
+        GradientPaint gp = new GradientPaint(x, y, new Color(colorArriba, true), x, y + h, new Color(colorAbajo, true));
+        g.setPaint(gp);
+        g.fillRect(x, y, w, h);
+    }
+    
+    public void dibujarPanel(int x, int y, int w, int h, int colorFondo, int colorBorde) {
+        Graphics2D g = obtenerG2D();
+        g.setColor(new Color(colorFondo, true));
+        g.fillRect(x, y, w, h);
+        g.setColor(new Color(colorBorde, true));
+        g.drawRect(x, y, w - 1, h - 1);
+    }
+    
+    // ==================== EFECTOS DE PANTALLA (Graphics2D compositing) ====================
+    
+    // Flash rojo: overlay aditivo
+    public void aplicarFlashRojo(int intensidad) {
+        Graphics2D g = obtenerG2D();
+        int alpha = Math.min(255, Math.max(0, intensidad));
+        float alphaFloat = alpha / 255f;
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alphaFloat));
+        g.setColor(new Color(255, 0, 0, alpha));
+        g.fillRect(0, 0, ancho, alto);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+    
+    // Overlay semitransparente
+    public void aplicarOverlay(int color, float alpha) {
+        Graphics2D g = obtenerG2D();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        g.setColor(new Color(color, true));
+        g.fillRect(0, 0, ancho, alto);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+    
+    // ==================== SCREEN SHAKE - FÍSICA DE RESORTE SUAVE ====================
+    
+    public void activarShake(int duracionFrames, float intensidad) {
+        this.shakeDuracion = duracionFrames;
+        this.shakeIntensidad = intensidad;
+        shakeVelX = (shakeRandom.nextFloat() - 0.5f) * 2.0f * intensidad;
+        shakeVelY = (shakeRandom.nextFloat() - 0.5f) * 2.0f * intensidad;
+    }
+    
+    public void actualizarShake() {
+        if (shakeDuracion > 0) {
+            float fuerzaX = -SHAKE_RIGIDEZ * shakeOffsetX - (1f - SHAKE_AMORTIGUACION) * shakeVelX;
+            float fuerzaY = -SHAKE_RIGIDEZ * shakeOffsetY - (1f - SHAKE_AMORTIGUACION) * shakeVelY;
+            
+            float ruido = shakeIntensidad * 0.1f;
+            fuerzaX += (shakeRandom.nextFloat() - 0.5f) * 2.0f * ruido;
+            fuerzaY += (shakeRandom.nextFloat() - 0.5f) * 2.0f * ruido;
+            
+            shakeVelX += fuerzaX;
+            shakeVelY += fuerzaY;
+            shakeVelX *= SHAKE_AMORTIGUACION;
+            shakeVelY *= SHAKE_AMORTIGUACION;
+            shakeOffsetX += shakeVelX;
+            shakeOffsetY += shakeVelY;
+            
+            shakeDuracion--;
+            if (shakeDuracion == 0) {
+                shakeOffsetX = 0;
+                shakeOffsetY = 0;
+                shakeVelX = 0;
+                shakeVelY = 0;
+            }
+        } else {
+            if (Math.abs(shakeOffsetX) > 0.1f || Math.abs(shakeOffsetY) > 0.1f) {
+                shakeOffsetX *= 0.9f;
+                shakeOffsetY *= 0.9f;
+            } else {
+                shakeOffsetX = 0;
+                shakeOffsetY = 0;
+            }
+        }
+    }
+    
+    public int obtenerShakeX() { return (int)shakeOffsetX; }
+    public int obtenerShakeY() { return (int)shakeOffsetY; }
+    
+    // ==================== FADE TRANSITION ====================
+    
+    public void setFade(float alpha) {
+        this.fadeAlpha = Math.max(0f, Math.min(1f, alpha));
+    }
+    
+    public float getFade() { return fadeAlpha; }
+    
+    public void aplicarFade() {
+        if (fadeAlpha <= 0f) return;
+        Graphics2D g = obtenerG2D();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, fadeAlpha));
+        g.setColor(Color.BLACK);
+        g.fillRect(0, 0, ancho, alto);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+    
+    // ==================== SOMBRAS ====================
+    
+    public void dibujarSombra(int x, int y, int w, int h, int color, float alpha) {
+        Graphics2D g = obtenerG2D();
+        int altoSombra = Math.max(2, h / 8);
+        int cx = x + w / 2;
+        int cy = y + h - altoSombra / 2;
+
+        // Usar sprite de sombra pre-renderizado en lugar de crear RadialGradientPaint cada frame
+        if (sombraSpriteRef != null) {
+            BufferedImage imgSombra = sombraSpriteRef.getImagen();
+            if (imgSombra != null) {
+                int sxDraw = cx - imgSombra.getWidth(null) / 2;
+                int syDraw = cy - altoSombra / 2;
+                AlphaComposite comp = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha);
+                g.setComposite(comp);
+                g.drawImage(imgSombra, sxDraw, syDraw, null);
+                g.setComposite(AlphaComposite.SrcOver);
+                return;
+            }
+        }
+
+        // Fallback: ovalo sólido si no hay sprite de sombra disponible
+        int r = (color >> 16) & 0xFF;
+        int gr = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int a = (int) (alpha * 255);
+        g.setColor(new Color(r, gr, b, a));
+        g.fillOval(cx - w / 2, cy - altoSombra / 2, w, altoSombra);
+        g.setColor(Color.BLACK); // Reset
+    }
+    
+    // ==================== CÁMARA ====================
+    
+    public int obtenerCompensacionX() { return compensacionX; }
+    public int obtenerCompensacionY() { return compensacionY; }
+    
+    public void establecerCompensacion(int x, int y) {
+        this.compensacionX = x;
+        this.compensacionY = y;
+    }
+    
+    // ==================== TEXTO BITMAP (para RenderState) ====================
+    
+    private static final int[][] PATRONES_TEXTO = new int[256][];
+    
+    static {
+        PATRONES_TEXTO['0'] = new int[]{0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F};
+        PATRONES_TEXTO['1'] = new int[]{0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E};
+        PATRONES_TEXTO['2'] = new int[]{0x1F, 0x01, 0x01, 0x1F, 0x10, 0x10, 0x1F};
+        PATRONES_TEXTO['3'] = new int[]{0x1F, 0x01, 0x01, 0x1F, 0x01, 0x01, 0x1F};
+        PATRONES_TEXTO['4'] = new int[]{0x11, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x01};
+        PATRONES_TEXTO['5'] = new int[]{0x1F, 0x10, 0x10, 0x1F, 0x01, 0x01, 0x1F};
+        PATRONES_TEXTO['6'] = new int[]{0x1F, 0x10, 0x10, 0x1F, 0x11, 0x11, 0x1F};
+        PATRONES_TEXTO['7'] = new int[]{0x1F, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01};
+        PATRONES_TEXTO['8'] = new int[]{0x1F, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x1F};
+        PATRONES_TEXTO['9'] = new int[]{0x1F, 0x11, 0x11, 0x1F, 0x01, 0x01, 0x1F};
+        PATRONES_TEXTO['A'] = new int[]{0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11};
+        PATRONES_TEXTO['B'] = new int[]{0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E};
+        PATRONES_TEXTO['C'] = new int[]{0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E};
+        PATRONES_TEXTO['D'] = new int[]{0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C};
+        PATRONES_TEXTO['E'] = new int[]{0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F};
+        PATRONES_TEXTO['F'] = new int[]{0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10};
+        PATRONES_TEXTO['G'] = new int[]{0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F};
+        PATRONES_TEXTO['H'] = new int[]{0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11};
+        PATRONES_TEXTO['I'] = new int[]{0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x1F};
+        PATRONES_TEXTO['J'] = new int[]{0x1F, 0x01, 0x01, 0x01, 0x01, 0x11, 0x0E};
+        PATRONES_TEXTO['K'] = new int[]{0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11};
+        PATRONES_TEXTO['L'] = new int[]{0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F};
+        PATRONES_TEXTO['M'] = new int[]{0x11, 0x1B, 0x15, 0x11, 0x11, 0x11, 0x11};
+        PATRONES_TEXTO['N'] = new int[]{0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11};
+        PATRONES_TEXTO['O'] = new int[]{0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+        PATRONES_TEXTO['P'] = new int[]{0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10};
+        PATRONES_TEXTO['Q'] = new int[]{0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D};
+        PATRONES_TEXTO['R'] = new int[]{0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11};
+        PATRONES_TEXTO['S'] = new int[]{0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E};
+        PATRONES_TEXTO['T'] = new int[]{0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04};
+        PATRONES_TEXTO['U'] = new int[]{0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+        PATRONES_TEXTO['V'] = new int[]{0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04};
+        PATRONES_TEXTO['W'] = new int[]{0x11, 0x11, 0x11, 0x11, 0x15, 0x15, 0x0A};
+        PATRONES_TEXTO['X'] = new int[]{0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11};
+        PATRONES_TEXTO['Y'] = new int[]{0x11, 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04};
+        PATRONES_TEXTO['Z'] = new int[]{0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F};
+        for (char c = 'a'; c <= 'z'; c++) {
+            PATRONES_TEXTO[c] = PATRONES_TEXTO[Character.toUpperCase(c)];
+        }
+        PATRONES_TEXTO[' '] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+        PATRONES_TEXTO['.'] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x04};
+        PATRONES_TEXTO[','] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x0E};
+        PATRONES_TEXTO[':'] = new int[]{0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00};
+        PATRONES_TEXTO[';'] = new int[]{0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x0E};
+        PATRONES_TEXTO['!'] = new int[]{0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04};
+        PATRONES_TEXTO['?'] = new int[]{0x1F, 0x01, 0x02, 0x04, 0x00, 0x04, 0x04};
+        PATRONES_TEXTO['-'] = new int[]{0x00, 0x00, 0x00, 0x0E, 0x00, 0x00, 0x00};
+        PATRONES_TEXTO['_'] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F};
+        PATRONES_TEXTO['+'] = new int[]{0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00};
+        PATRONES_TEXTO['='] = new int[]{0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00};
+        PATRONES_TEXTO['/'] = new int[]{0x10, 0x08, 0x04, 0x02, 0x01, 0x00, 0x00};
+        PATRONES_TEXTO['\\'] = new int[]{0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x00};
+        PATRONES_TEXTO['|'] = new int[]{0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04};
+        PATRONES_TEXTO['&'] = new int[]{0x0E, 0x11, 0x0E, 0x14, 0x14, 0x15, 0x0E};
+        PATRONES_TEXTO['@'] = new int[]{0x0E, 0x11, 0x11, 0x15, 0x17, 0x11, 0x0E};
+        PATRONES_TEXTO['#'] = new int[]{0x00, 0x1F, 0x05, 0x1F, 0x05, 0x1F, 0x00};
+        PATRONES_TEXTO['$'] = new int[]{0x0E, 0x10, 0x1C, 0x12, 0x0C, 0x01, 0x0E};
+        PATRONES_TEXTO['%'] = new int[]{0x11, 0x0A, 0x04, 0x08, 0x09, 0x01, 0x11};
+        PATRONES_TEXTO['*'] = new int[]{0x00, 0x05, 0x0A, 0x1F, 0x0A, 0x05, 0x00};
+        PATRONES_TEXTO['('] = new int[]{0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E};
+        PATRONES_TEXTO[')'] = new int[]{0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E};
+        PATRONES_TEXTO['['] = new int[]{0x1F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F};
+        PATRONES_TEXTO[']'] = new int[]{0x1F, 0x01, 0x01, 0x01, 0x01, 0x01, 0x1F};
+        PATRONES_TEXTO['{'] = new int[]{0x0C, 0x12, 0x11, 0x11, 0x13, 0x0A, 0x06};
+        PATRONES_TEXTO['}'] = new int[]{0x06, 0x0A, 0x13, 0x11, 0x11, 0x12, 0x0C};
+        PATRONES_TEXTO['<'] = new int[]{0x00, 0x02, 0x06, 0x0E, 0x06, 0x02, 0x00};
+        PATRONES_TEXTO['>'] = new int[]{0x00, 0x02, 0x06, 0x0E, 0x06, 0x02, 0x00};
+        PATRONES_TEXTO['\"'] = new int[]{0x00, 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00};
+        PATRONES_TEXTO['\''] = new int[]{0x00, 0x04, 0x04, 0x00, 0x00, 0x00, 0x00};
+        PATRONES_TEXTO['`'] = new int[]{0x00, 0x04, 0x04, 0x00, 0x00, 0x00, 0x00};
+        PATRONES_TEXTO['~'] = new int[]{0x00, 0x00, 0x0A, 0x1F, 0x00, 0x00, 0x00};
+    }
+    
+    /**
+     * Dibuja texto bitmap usando Graphics2D directamente (sin ir por dibujarRectangulo).
+     * Usado por RenderState para texto de UI/HUD.
+     */
+    private void dibujarTextoBitmap(Graphics2D g, String texto, int x, int y, int color, float escala) {
+        if (texto == null || texto.isEmpty()) return;
+        int cx = x;
+        int escalaInt = Math.max(1, (int) escala);
+        for (int i = 0; i < texto.length(); i++) {
+            char c = texto.charAt(i);
+            if (c == ' ') {
+                cx += 6 * escalaInt;
+                continue;
+            }
+            cx += dibujarCaracterBitmap(g, c, cx, y, color, escalaInt);
+        }
+    }
+    
+    private int dibujarCaracterBitmap(Graphics2D g, char c, int x, int y, int color, int escala) {
+        int[] pat = PATRONES_TEXTO[(int) c];
+        if (pat == null) return 6 * escala;
+        int a = (color >> 24) & 0xFF;
+        int r = (color >> 16) & 0xFF;
+        int gr = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        g.setColor(new Color(r, gr, b, a));
+        for (int row = 0; row < 7; row++) {
+            int bits = pat[row];
+            for (int col = 0; col < 5; col++) {
+                if ((bits & (1 << (4 - col))) != 0) {
+                    g.fillRect(x + col * escala, y + row * escala, escala, escala);
+                }
+            }
+        }
+        g.setColor(Color.BLACK);
+        return 6 * escala;
+    }
+    
+    // Referencia al sprite de sombra pre-renderizado (para dibujar sombras sin RadialGradientPaint cada frame)
+    private Sprite sombraSpriteRef;
+
+    public void setSombraSprite(Sprite sombra) {
+        this.sombraSpriteRef = sombra;
+    }
+
+    // ==================== RENDERIZAR RENDER STATE (para hilo de render) ====================
+    
+    /**
+     * Renderiza todo el RenderState en el buffer activo.
+     * Dibujo directo sin crear estructuras temporales por frame (reduce GC y lag).
+     * Debe llamarse cada frame desde el hilo de renderizado.
+     */
+    public void renderizarRenderState(RenderState rs) {
+        Graphics2D g = obtenerG2D();
+        
+        // Diagnóstico: contar elementos del RenderState
+        if (rs.tiles.isEmpty() && rs.ui.isEmpty() && rs.entidades.isEmpty() && rs.gradientes.isEmpty()) {
+            System.err.println("Pantalla: RenderState VACÍO - nada que renderizar!");
+        }
+        
+        // Limpiar buffer activo al inicio de cada frame
+        g.setComposite(AlphaComposite.Src);
+        g.setColor(new Color(0, 0, 0, 0));
+        g.fillRect(0, 0, ancho, alto);
+        g.setComposite(AlphaComposite.SrcOver);
+        
+        // --- 1. Tiles: dibujo directo (tiles ya están cacheados como BufferedImage) ---
+        int shakeX = (int) rs.shakeOffsetX;
+        int shakeY = (int) rs.shakeOffsetY;
+        for (RenderState.TileSnapshot ts : rs.tiles) {
+            int dx = ts.x - compensacionX - shakeX;
+            int dy = ts.y - compensacionY - shakeY;
+            // Culling rápido
+            if (dx + ts.imagen.getWidth(null) < 0 || dx >= ancho ||
+                dy + ts.imagen.getHeight(null) < 0 || dy >= alto) continue;
+            g.drawImage(ts.imagen, dx, dy, null);
+        }
+        
+        // --- 2. Sombras usando sprite pre-renderizado (sin RadialGradientPaint por frame) ---
+        if (sombraSpriteRef != null) {
+            BufferedImage imgSombra = sombraSpriteRef.getImagen();
+            if (imgSombra != null) {
+                for (RenderState.SombraSnapshot ss : rs.sombras) {
+                    int sx = ss.x - compensacionX - shakeX;
+                    int sy = ss.y - compensacionY - shakeY;
+                    // Centrar sombra en la entidad
+                    int sxDraw = sx + (ss.w - imgSombra.getWidth(null)) / 2;
+                    int syDraw = sy + ss.h - imgSombra.getHeight(null) / 2;
+                    if (sxDraw + imgSombra.getWidth(null) < 0 || sxDraw >= ancho ||
+                        syDraw + imgSombra.getHeight(null) < 0 || syDraw >= alto) continue;
+                    // Dibujar con alpha de la sombra
+                    AlphaComposite comp = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ss.alpha);
+                    g.setComposite(comp);
+                    g.drawImage(imgSombra, sxDraw, syDraw, null);
+                    g.setComposite(AlphaComposite.SrcOver);
+                }
+            }
+        }
+        
+        // --- 3. Entidades (mundo, con cámara y shake) - dibujo directo por grupo de imagen ---
+        renderizarEntidadesBatch(g, rs.entidades, true, shakeX, shakeY);
+        
+        // --- 4. Entidades fijas (UI, partículas fijas - sin cámara ni shake) ---
+        renderizarEntidadesBatch(g, rs.entidadesFijas, false, 0, 0);
+        
+        // --- 5. Gradientes (fondos degradados, barras de vida/XP, etc.) ---
+        for (RenderState.GradienteSnapshot gs : rs.gradientes) {
+            if (gs.w <= 0 || gs.h <= 0) continue;
+            GradientPaint gp = new GradientPaint(
+                gs.x, gs.y, new Color(gs.colorArriba, true),
+                gs.x, gs.y + gs.h, new Color(gs.colorAbajo, true)
+            );
+            g.setPaint(gp);
+            g.fillRect(gs.x, gs.y, gs.w, gs.h);
+            g.setPaint(Color.BLACK);
+        }
+        
+        // --- 6. UI / Paneles / Rectángulos ---
+        for (RenderState.UISnapshot us : rs.ui) {
+            if (us.w > 0 && us.h > 0) {
+                if (us.colorFondo != 0 || us.colorBorde != 0) {
+                    g.setColor(new Color(us.colorFondo, true));
+                    g.fillRect(us.x, us.y, us.w, us.h);
+                    g.setColor(new Color(us.colorBorde, true));
+                    g.drawRect(us.x, us.y, us.w - 1, us.h - 1);
+                }
+            }
+            
+            // Renderizar texto del elemento UI si existe
+            if (us.texto != null && !us.texto.isEmpty()) {
+                int tx = us.textoX;
+                int ty = us.textoY;
+                if (us.centrado) {
+                    int escalaInt = Math.max(1, (int) us.escala);
+                    int anchoTexto = us.texto.length() * 6 * escalaInt;
+                    tx = ancho / 2 - anchoTexto / 2;
+                }
+                // Dibujar texto píxel a píxel usando fuente bitmap
+                dibujarTextoBitmap(g, us.texto, tx, ty, us.textoColor, us.escala);
+            }
+        }
+        
+        // --- 7. Flash rojo (daño) ---
+        if (rs.flashRojoIntensidad > 0) {
+            int alpha = Math.min(255, Math.max(0, rs.flashRojoIntensidad));
+            float alphaFloat = alpha / 255f;
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alphaFloat));
+            g.setColor(new Color(255, 0, 0, alpha));
+            g.fillRect(0, 0, ancho, alto);
+            g.setComposite(AlphaComposite.SrcOver);
+        }
+        
+        // --- 8. Overlay (pausa, etc.) ---
+        if (rs.overlayAlpha > 0f) {
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, rs.overlayAlpha));
+            g.setColor(new Color(rs.overlayColor, true));
+            g.fillRect(0, 0, ancho, alto);
+            g.setComposite(AlphaComposite.SrcOver);
+        }
+        
+        // --- 9. Fade transition ---
+        if (rs.fadeAlpha > 0f) {
+            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, rs.fadeAlpha));
+            g.setColor(Color.BLACK);
+            g.fillRect(0, 0, ancho, alto);
+            g.setComposite(AlphaComposite.SrcOver);
+        }
+
+        // --- 10. Iluminación dinámica (light map) ---
+        if (rs.usarIluminacion) {
+            aplicarIluminacion(g);
+        }
+
+        // --- 11. Post-proceso (vignette, bloom, color grading) ---
+        if (rs.usarPostProceso) {
+            aplicarPostProceso(g);
+        }
+    }
+    
+    /**
+     * Renderiza una lista de EntitySnapshot con dibujo directo.
+     * No crea estructuras temporales por frame (evita GC y lag).
+     * Agrupa por alpha para minimizar cambios de composite.
+     *
+     * @param g        Contexto de renderizado
+     * @param entidades Lista de EntitySnapshot a renderizar
+     * @param conCamara Si true, aplica compensación de cámara y shake a las posiciones
+     * @param shakeX    Offset X del screen shake
+     * @param shakeY    Offset Y del screen shake
+     */
+    private void renderizarEntidadesBatch(Graphics2D g, List<RenderState.EntitySnapshot> entidades, boolean conCamara, int shakeX, int shakeY) {
+        // Dibujo directo: primero opacos (alpha >= 1.0), luego translúcidos
+        // Esto evita crear Map/List/int[] por frame
+        for (RenderState.EntitySnapshot es : entidades) {
+            int dx = es.x;
+            int dy = es.y;
+            if (conCamara) {
+                dx -= compensacionX + shakeX;
+                dy -= compensacionY + shakeY;
+            }
+            // Culling
+            if (dx + es.w < 0 || dx >= ancho || dy + es.h < 0 || dy >= alto) continue;
+            
+            if (es.alpha >= 1.0f) {
+                g.drawImage(es.imagen, dx, dy, null);
+            } else {
+                AlphaComposite comp = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, es.alpha);
+                g.setComposite(comp);
+                g.drawImage(es.imagen, dx, dy, null);
+                g.setComposite(AlphaComposite.SrcOver);
+            }
+        }
+    }
+    
+    // ==================== OBTENER BUFFER FINAL PARA BufferStrategy ====================
+    
+    // Devuelve la imagen renderizada lista para blit a pantalla
+    public Image obtenerBufferFinal() {
+        if (usarVolatil && bufferVolatil != null) {
+            return bufferVolatil;
+        }
+        return bufferSoftware;
+    }
+    
+    // Para compatibilidad: acceso al array de píxeles (ahora delega a bufferSoftware)
+    // SOLO USAR PARA DEBUG O COMPATIBILIDAD LEGACY
+    public int[] obtenerPixeles() {
+        // Sincronizar bufferSoftware desde VolatileImage si es necesario
+        if (usarVolatil && bufferVolatil != null) {
+            Graphics2D g = bufferSoftware.createGraphics();
+            g.drawImage(bufferVolatil, 0, 0, null);
+            g.dispose();
+        }
+        return ((DataBufferInt) bufferSoftware.getRaster().getDataBuffer()).getData();
+    }
+}

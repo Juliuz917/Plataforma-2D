@@ -1,0 +1,535 @@
+package niveles;
+
+import entidades.Entidad;
+import entidades.Enemigo;
+import entidades.EmisorParticulas;
+import entidades.Jugador;
+import entidades.Moneda;
+import entidades.OrbeXP;
+import graficos.Pantalla;
+import graficos.RenderState;
+import graficos.Sprite;
+import graficos.HojaSprites;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+public class Nivel {
+    public static final int LADO_TILE = 32;
+
+    // Tipos de tiles
+    public static final int TILE_VACIO = 0;
+    public static final int TILE_CESPED = 1;
+    public static final int TILE_AGUA = 2;
+    public static final int TILE_PIEDRA = 3;
+    public static final int TILE_ARBOL = 4;
+    public static final int TILE_MURO = 5;
+    public static final int TILE_LAVA = 6;
+    public static final int TILE_ARBUSTO = 7; // Decorativo, no sólido
+
+    private int ancho, alto;
+    private int[] tiles;
+    private List<Entidad> entidades;
+    private List<Enemigo> enemigos;
+    private Jugador jugador;
+    private Random random;
+
+    // Emisor de partículas para enemigos
+    private EmisorParticulas emisorParticulas;
+
+    // Contador de oleadas
+    private int oleadaActual = 1;
+    private int enemigosMaximosOleada = 5;
+    private int tickSpawn = 0;
+    private final int TICKS_ENTRE_SPAWN = 120; // 2 segundos a 60 FPS
+    private boolean oleadaActiva = false;
+
+    // Arbustos decorativos (posiciones en píxeles del mundo)
+    private List<int[]> arbustos;
+
+    // Sprites para tiles
+    private Sprite spriteCesped;
+    private Sprite spriteAgua;
+    private Sprite spritePiedra;
+    private Sprite spriteArbol;
+    private Sprite spriteArbusto; // Decorativo
+    private Sprite spriteMuro;
+    private Sprite spriteLava;
+
+    public Nivel(int ancho, int alto, Jugador jugador) {
+        this.ancho = ancho;
+        this.alto = alto;
+        this.jugador = jugador;
+        this.tiles = new int[ancho * alto];
+        this.entidades = new ArrayList<>();
+        this.enemigos = new ArrayList<>();
+        this.arbustos = new ArrayList<>();
+        this.random = new Random();
+
+        cargarSprites();
+        generarNivel();
+        iniciarOleada(1);
+    }
+
+    public void setEmisorParticulas(EmisorParticulas emisor) {
+        this.emisorParticulas = emisor;
+    }
+
+    private void cargarSprites() {
+        spriteCesped = Sprite.cespedProgramatico;
+        spriteAgua = Sprite.agua;
+        spritePiedra = Sprite.piedra;
+        spriteArbol = Sprite.arbol;
+        spriteArbusto = Sprite.arbusto;
+        spriteMuro = Sprite.muro;
+        spriteLava = Sprite.agua;
+    }
+
+    /**
+     * Genera el nivel usando hash determinista para césped variado
+     * y colocación controlada de obstáculos.
+     */
+    private void generarNivel() {
+        // 1. Rellenar todo con césped base (variedad determinista por hash)
+        for (int y = 0; y < alto; y++) {
+            for (int x = 0; x < ancho; x++) {
+                tiles[x + y * ancho] = TILE_CESPED;
+            }
+        }
+
+        // 2. Agua (lagos deterministas basados en posición)
+        int numLagos = 12;
+        for (int i = 0; i < numLagos; i++) {
+            int cx = (int) Math.floorMod((long) i * 73856093, ancho);
+            int cy = (int) Math.floorMod(((long) i * 19349663) >> 8, alto);
+            int radio = 2 + (i % 3);
+            for (int y = -radio; y <= radio; y++) {
+                for (int x = -radio; x <= radio; x++) {
+                    int tx = cx + x;
+                    int ty = cy + y;
+                    if (tx >= 0 && tx < ancho && ty >= 0 && ty < alto) {
+                        if (x * x + y * y <= radio * radio && (x + y * 37) % 5 != 0) {
+                            tiles[tx + ty * ancho] = TILE_AGUA;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Piedras dispersas determinísticamente
+        for (int i = 0; i < 40; i++) {
+            int x = (int) Math.floorMod((long) i * 93856091, ancho);
+            int y = (int) Math.floorMod(((long) i * 59349661) >> 6, alto);
+            if (tiles[x + y * ancho] == TILE_CESPED) {
+                tiles[x + y * ancho] = TILE_PIEDRA;
+            }
+        }
+
+        // 4. Árboles en grupos determinísticos
+        for (int i = 0; i < 25; i++) {
+            int x = (int) Math.floorMod((long) i * 63856089, ancho);
+            int y = (int) Math.floorMod(((long) i * 49349659) >> 5, alto);
+            if (tiles[x + y * ancho] == TILE_CESPED) {
+                tiles[x + y * ancho] = TILE_ARBOL;
+                if (x + 1 < ancho && tiles[x + 1 + y * ancho] == TILE_CESPED && i % 3 == 0) {
+                    tiles[x + 1 + y * ancho] = TILE_ARBOL;
+                }
+            }
+        }
+
+        // 5. Bordes con muros
+        for (int x = 0; x < ancho; x++) {
+            tiles[x] = TILE_MURO;
+            tiles[x + (alto - 1) * ancho] = TILE_MURO;
+        }
+        for (int y = 0; y < alto; y++) {
+            tiles[y * ancho] = TILE_MURO;
+            tiles[(ancho - 1) + y * ancho] = TILE_MURO;
+        }
+
+        // 6. Área segura grande en centro (radio 8 tiles)
+        int cx = ancho / 2;
+        int cy = alto / 2;
+        int radioSeguro = 8;
+        for (int y = -radioSeguro; y <= radioSeguro; y++) {
+            for (int x = -radioSeguro; x <= radioSeguro; x++) {
+                if (x * x + y * y <= radioSeguro * radioSeguro) {
+                    int tx = cx + x;
+                    int ty = cy + y;
+                    if (tx >= 0 && tx < ancho && ty >= 0 && ty < alto) {
+                        tiles[tx + ty * ancho] = TILE_CESPED;
+                    }
+                }
+            }
+        }
+
+        // 7. Caminos desde el área segura hacia los bordes
+        int caminoAncho = 2;
+        for (int x = cx - radioSeguro - caminoAncho; x <= cx + radioSeguro + caminoAncho; x++) {
+            if (x >= 0 && x < ancho && cy - radioSeguro - 1 >= 0) {
+                tiles[x + (cy - radioSeguro - 1) * ancho] = TILE_CESPED;
+            }
+            if (x >= 0 && x < ancho && cy + radioSeguro + 1 < alto) {
+                tiles[x + (cy + radioSeguro + 1) * ancho] = TILE_CESPED;
+            }
+        }
+        for (int y = cy - radioSeguro; y <= cy + radioSeguro; y++) {
+            if (y >= 0 && y < alto && cx - radioSeguro - 1 >= 0) {
+                tiles[(cx - radioSeguro - 1) + y * ancho] = TILE_CESPED;
+            }
+            if (y >= 0 && y < alto && cx + radioSeguro + 1 < ancho) {
+                tiles[(cx + radioSeguro + 1) + y * ancho] = TILE_CESPED;
+            }
+        }
+
+        // 8. Arbustos decorativos (registrados para dibujar sobre césped, no reemplazan el tile)
+        for (int i = 0; i < 45; i++) {
+            int tx = (int) Math.floorMod((long) i * 43856097, ancho);
+            int ty = (int) Math.floorMod(((long) i * 31349671) >> 7, alto);
+            // Solo en césped, no en agua/piedra/árbol/muro, y no demasiado cerca del centro
+            if (tiles[tx + ty * ancho] == TILE_CESPED) {
+                int dx = tx - cx;
+                int dy = ty - cy;
+                if (dx * dx + dy * dy > 36) { // Fuera del área segura central
+                    arbustos.add(new int[]{tx * LADO_TILE, ty * LADO_TILE});
+                }
+            }
+        }
+    }
+
+    /**
+     * Inicia una nueva oleada de enemigos.
+     */
+    public void iniciarOleada(int numeroOleada) {
+        this.oleadaActual = numeroOleada;
+        // Jefe cada 5 oleadas: más enemigos y más vida
+        if (numeroOleada % 5 == 0) {
+            this.enemigosMaximosOleada = 2 + numeroOleada; // Jefe + algunos séquitos
+            System.out.println("=== OLEADA " + oleadaActual + " - ¡JEFE A LA VISTA! ===");
+        } else {
+            this.enemigosMaximosOleada = 4 + numeroOleada * 3;
+            System.out.println("=== OLEADA " + oleadaActual + " INICIADA ===");
+        }
+        this.tickSpawn = 0;
+        this.oleadaActiva = true;
+    }
+
+    /**
+     * Actualiza el nivel: entidades, colisiones, spawn de oleadas.
+     */
+    public void actualizar() {
+        // --- Spawn de enemigos por oleada ---
+        if (oleadaActiva && enemigos.size() < enemigosMaximosOleada) {
+            tickSpawn++;
+            if (tickSpawn >= TICKS_ENTRE_SPAWN) {
+                tickSpawn = 0;
+                spawnEnemigoOleada();
+                if (enemigos.size() >= enemigosMaximosOleada) {
+                    oleadaActiva = false;
+                    System.out.println("Oleada " + oleadaActual + " completa. Enemigos activos: " + enemigos.size());
+                }
+            }
+        }
+
+        // Si no hay enemigos y no hay oleada activa, iniciar siguiente
+        if (!oleadaActiva && enemigos.isEmpty()) {
+            iniciarOleada(oleadaActual + 1);
+        }
+
+        // --- Actualizar entidades ---
+        for (int i = entidades.size() - 1; i >= 0; i--) {
+            Entidad e = entidades.get(i);
+            if (e.estaEliminado()) {
+                entidades.remove(i);
+                if (e instanceof Enemigo) {
+                    enemigos.remove(i);
+                    // Soltar moneda al derrotar enemigo (más probabilidad para jefe)
+                    boolean esJefe = ((Enemigo) e).esJefe();
+                    boolean esDorado = ((Enemigo) e).getTipo() == Enemigo.TipoEnemigo.SLIME_DORADO;
+                    soltarMoneda(e.getX(), e.getY(), esJefe, esDorado);
+                    // Orbe de vida ocasional para jefe
+                    if (esJefe && random.nextDouble() < 0.7) {
+                        soltarVidaOrb(e.getX(), e.getY());
+                    }
+                }
+            } else {
+                e.actualizar();
+                resolverColisionTiles(e);
+            }
+        }
+
+        // --- Colisión jugador-tiles ---
+        resolverColisionTiles(jugador);
+    }
+
+    private void spawnEnemigoOleada() {
+        // Buscar posición alejada del jugador y transitable
+        int intentos = 0;
+        int x, y;
+        do {
+            x = random.nextInt(ancho - 4) + 2;
+            y = random.nextInt(alto - 4) + 2;
+            intentos++;
+            if (intentos > 100) return;
+        } while (!esTransitable(x, y) || distanciaAlJugador(x, y) < 8);
+
+        // Elegir tipo basado en la oleada
+        Enemigo.TipoEnemigo tipo;
+        // Jefe cada 5 oleadas
+        if (oleadaActual % 5 == 0) {
+            tipo = Enemigo.TipoEnemigo.JEFE;
+        } else if (oleadaActual >= 5 && random.nextDouble() < 0.3) {
+            tipo = Enemigo.TipoEnemigo.SLIME_NEGRO;
+        } else if (oleadaActual >= 4 && random.nextDouble() < 0.3) {
+            tipo = Enemigo.TipoEnemigo.SLIME_AZUL;
+        } else if (oleadaActual >= 3 && random.nextDouble() < 0.4) {
+            tipo = Enemigo.TipoEnemigo.SLIME_ROJO;
+        } else if (oleadaActual >= 6 && random.nextDouble() < 0.2) {
+            tipo = Enemigo.TipoEnemigo.SLIME_GRIS;
+        } else if (oleadaActual >= 8 && random.nextDouble() < 0.15) {
+            tipo = Enemigo.TipoEnemigo.SLIME_DORADO; // Raro, aparece en oleadas 8+
+        } else {
+            tipo = Enemigo.TipoEnemigo.SLIME_VERDE;
+        }
+
+        Sprite spriteEnemigo;
+        switch (tipo) {
+            case SLIME_ROJO: spriteEnemigo = Sprite.enemigoRojo; break;
+            case SLIME_NEGRO: spriteEnemigo = Sprite.enemigo; break;
+            case SLIME_AZUL: spriteEnemigo = Sprite.enemigoRapido; break;
+            case SLIME_GRIS: spriteEnemigo = Sprite.enemigoTanque; break;
+            case JEFE: spriteEnemigo = Sprite.jefe; break;
+            case SLIME_DORADO: spriteEnemigo = Sprite.enemigoDorado; break;
+            case SLIME_VERDE: default: spriteEnemigo = Sprite.enemigo; break;
+        }
+
+        Enemigo enemigo = new Enemigo(
+            x * LADO_TILE, y * LADO_TILE,
+            spriteEnemigo, tipo, jugador, this
+        );
+        if (emisorParticulas != null) {
+            enemigo.setEmisorParticulas(emisorParticulas);
+        }
+        enemigos.add(enemigo);
+        entidades.add(enemigo);
+    }
+
+    /**
+     * Suelta una moneda en la posición dada.
+     * @param esDorado si es slime dorado (da 10-15 monedas)
+     * @param esJefe si es jefe (da 5 monedas)
+     */
+    private void soltarMoneda(double x, double y, boolean esJefe, boolean esDorado) {
+        int cantidad;
+        if (esDorado) {
+            cantidad = 10 + random.nextInt(6); // 10-15 monedas
+        } else if (esJefe) {
+            cantidad = 5;
+        } else {
+            cantidad = 1;
+        }
+        for (int i = 0; i < cantidad; i++) {
+            double offsetX = (random.nextDouble() - 0.5) * 20;
+            double offsetY = (random.nextDouble() - 0.5) * 20;
+            Moneda moneda = new Moneda(x + offsetX, y + offsetY, jugador);
+            entidades.add(moneda);
+        }
+    }
+
+    /**
+     * Suelta un orbe de vida en la posición dada.
+     */
+    private void soltarVidaOrb(double x, double y) {
+        OrbeXP vidaOrb = new OrbeXP(x, y, 0, jugador);
+        vidaOrb.setTipoVida(true);
+        entidades.add(vidaOrb);
+    }
+
+    private double distanciaAlJugador(int tx, int ty) {
+        double dx = tx - jugador.getX() / LADO_TILE;
+        double dy = ty - jugador.getY() / LADO_TILE;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    private void resolverColisionTiles(Entidad e) {
+        int tileX = e.getTileX();
+        int tileY = e.getTileY();
+
+        for (int ty = tileY - 1; ty <= tileY + 1; ty++) {
+            for (int tx = tileX - 1; tx <= tileX + 1; tx++) {
+                if (tx >= 0 && tx < ancho && ty >= 0 && ty < alto) {
+                    int tile = tiles[tx + ty * ancho];
+                    if (esSolido(tile)) {
+                        double tilePx = tx * LADO_TILE;
+                        double tilePy = ty * LADO_TILE;
+
+                        if (e.getX() < tilePx + LADO_TILE &&
+                            e.getX() + e.getAncho() > tilePx &&
+                            e.getY() < tilePy + LADO_TILE &&
+                            e.getY() + e.getAlto() > tilePy) {
+
+                            double overlapX = Math.min(e.getX() + e.getAncho() - tilePx, tilePx + LADO_TILE - e.getX());
+                            double overlapY = Math.min(e.getY() + e.getAlto() - tilePy, tilePy + LADO_TILE - e.getY());
+
+                            if (overlapX < overlapY) {
+                                if (e.getX() < tilePx) e.setX(tilePx - e.getAncho());
+                                else e.setX(tilePx + LADO_TILE);
+                            } else {
+                                if (e.getY() < tilePy) e.setY(tilePy - e.getAlto());
+                                else e.setY(tilePy + LADO_TILE);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    public boolean esTransitable(int tileX, int tileY) {
+        if (tileX < 0 || tileX >= ancho || tileY < 0 || tileY >= alto) return false;
+        int tile = tiles[tileX + tileY * ancho];
+        return !esSolido(tile);
+    }
+
+    public boolean esSolido(int tile) {
+        return tile == TILE_AGUA || tile == TILE_PIEDRA || tile == TILE_ARBOL || tile == TILE_MURO || tile == TILE_LAVA;
+        // TILE_ARBUSTO no es sólido: se puede caminar sobre él
+    }
+
+    public void renderizar(graficos.Pantalla pantalla) {
+        // Renderizar tiles visibles con compensación de cámara y caché
+        int camX = pantalla.obtenerCompensacionX();
+        int camY = pantalla.obtenerCompensacionY();
+
+        int xInicio = camX / LADO_TILE - 1;
+        int yInicio = camY / LADO_TILE - 1;
+        int xFin = xInicio + pantalla.obtenerAncho() / LADO_TILE + 3;
+        int yFin = yInicio + pantalla.obtenerAlto() / LADO_TILE + 3;
+
+        xInicio = Math.max(0, xInicio);
+        yInicio = Math.max(0, yInicio);
+        xFin = Math.min(ancho, xFin);
+        yFin = Math.min(alto, yFin);
+
+        for (int y = yInicio; y < yFin; y++) {
+            for (int x = xInicio; x < xFin; x++) {
+                int tile = tiles[x + y * ancho];
+                Sprite sprite = obtenerSpriteTile(tile, x, y);
+                if (sprite != null) {
+                    pantalla.dibujarTileConCache(sprite, x * LADO_TILE, y * LADO_TILE);
+                }
+            }
+        }
+
+        // Renderizar arbustos decorativos sobre el césped (segundo pase, tras los tiles)
+        for (int[] arbusto : arbustos) {
+            int ax = arbusto[0];
+            int ay = arbusto[1];
+            // Culling rápido
+            if (ax + spriteArbusto.lado < 0 || ax >= pantalla.obtenerAncho() ||
+                ay + spriteArbusto.lado < 0 || ay >= pantalla.obtenerAlto()) continue;
+            pantalla.dibujarSpriteConAlpha(ax, ay, spriteArbusto, 1.0f, false);
+        }
+
+        // Renderizar entidades (partículas, enemigos, orbes, etc.)
+        for (Entidad e : entidades) {
+            e.renderizar(pantalla);
+        }
+
+        // Renderizar jugador al final (encima de todo)
+        jugador.renderizar(pantalla);
+    }
+
+    private Sprite obtenerSpriteTile(int tile, int tx, int ty) {
+        switch (tile) {
+            case TILE_CESPED:
+                // Por ahora usamos solo el césped base para evitar el efecto mosaico
+                // hasta verificar la hoja de sprites completa.
+                return spriteCesped;
+            case TILE_AGUA: return spriteAgua;
+            case TILE_PIEDRA: return spritePiedra;
+            case TILE_ARBOL: return spriteArbol;
+            case TILE_MURO: return spriteMuro;
+            case TILE_LAVA: return spriteLava;
+            case TILE_ARBUSTO: return spriteArbusto;
+            default: return spriteCesped;
+        }
+    }
+
+    // Getters
+    public int getAncho() { return ancho; }
+    public int getAlto() { return alto; }
+    public int getTile(int x, int y) {
+        if (x >= 0 && x < ancho && y >= 0 && y < alto) return tiles[x + y * ancho];
+        return TILE_MURO;
+    }
+    public List<Enemigo> getEnemigos() { return enemigos; }
+    public List<Entidad> getEntidades() { return entidades; }
+    public Jugador getJugador() { return jugador; }
+
+    public int getOleadaActual() { return oleadaActual; }
+    public boolean isOleadaActiva() { return oleadaActiva; }
+
+    // Añadir entidad dinámicamente (orbes XP, partículas, etc.)
+    public void agregarEntidad(Entidad e) {
+        entidades.add(e);
+    }
+
+    /**
+     * Construye el RenderState para el hilo de renderizado.
+     * Poblado con tiles visibles y entidades (sin jugador).
+     */
+    public void construirRenderState(RenderState rs, Pantalla pantalla) {
+        // Renderizar tiles visibles con compensación de cámara y caché
+        int camX = pantalla.obtenerCompensacionX();
+        int camY = pantalla.obtenerCompensacionY();
+
+        int xInicio = camX / LADO_TILE - 1;
+        int yInicio = camY / LADO_TILE - 1;
+        int xFin = xInicio + pantalla.obtenerAncho() / LADO_TILE + 3;
+        int yFin = yInicio + pantalla.obtenerAlto() / LADO_TILE + 3;
+
+        xInicio = Math.max(0, xInicio);
+        yInicio = Math.max(0, yInicio);
+        xFin = Math.min(ancho, xFin);
+        yFin = Math.min(alto, yFin);
+
+        for (int y = yInicio; y < yFin; y++) {
+            for (int x = xInicio; x < xFin; x++) {
+                int tile = tiles[x + y * ancho];
+                Sprite sprite = obtenerSpriteTile(tile, x, y);
+                if (sprite != null) {
+                    
+                    // Posición en mundo (la cámara se aplicará en render thread)
+                    int mundoX = x * LADO_TILE;
+                    int mundoY = y * LADO_TILE;
+                    
+                    // Obtener imagen cacheada del sprite
+                    BufferedImage cached = pantalla.obtenerTileCache(sprite);
+                    if (cached != null) {
+                        rs.tiles.add(new RenderState.TileSnapshot(mundoX, mundoY, cached));
+                    }
+                }
+            }
+        }
+
+        // Renderizar arbustos decorativos sobre el césped (segundo pase, tras los tiles)
+        for (int[] arbusto : arbustos) {
+            int ax = arbusto[0];
+            int ay = arbusto[1];
+            int claveCache = System.identityHashCode(spriteArbusto);
+            BufferedImage cached = pantalla.obtenerTileCache(spriteArbusto);
+            if (cached != null) {
+                rs.entidades.add(new RenderState.EntitySnapshot(
+                    ax, ay, spriteArbusto.lado, spriteArbusto.lado, cached, 1.0f, false
+                ));
+            }
+        }
+
+        // Renderizar entidades (partículas, enemigos, orbes, etc.) - MUNDO
+        for (Entidad e : entidades) {
+            e.construirRenderState(rs, pantalla);
+        }
+    }
+}
