@@ -102,7 +102,7 @@ public class PostProceso {
         // Usamos un overlay semi-transparente para simular el ajuste
         float alphaBrillo = Math.abs(brillo - 1.0f) * 0.5f;
         if (alphaBrillo > 0f) {
-            int brilloColor = brillo > 1.0f ? 0xFFFFFF : 0x000000;
+            int brilloColor = brillo > 1.0f ? 0xFFFFFFFF : 0xFF000000;
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alphaBrillo));
             g.setColor(new Color(brilloColor, true));
             g.fillRect(0, 0, ancho, alto);

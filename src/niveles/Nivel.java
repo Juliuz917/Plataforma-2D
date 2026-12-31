@@ -518,7 +518,6 @@ public class Nivel {
         for (int[] arbusto : arbustos) {
             int ax = arbusto[0];
             int ay = arbusto[1];
-            int claveCache = System.identityHashCode(spriteArbusto);
             BufferedImage cached = pantalla.obtenerTileCache(spriteArbusto);
             if (cached != null) {
                 rs.entidades.add(new RenderState.EntitySnapshot(

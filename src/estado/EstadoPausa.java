@@ -52,7 +52,7 @@ public class EstadoPausa extends EstadoJuego {
         int h = obtenerAltoPantalla();
 
         // 2. Overlay semitransparente azul oscuro
-        rs.overlayColor = 0x000040;
+        rs.overlayColor = 0xFF000040;
         rs.overlayAlpha = 0.55f;
 
         // 3. Título PAUSA
