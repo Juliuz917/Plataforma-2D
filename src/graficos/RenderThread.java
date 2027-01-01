@@ -15,7 +15,7 @@ public final class RenderThread implements Runnable {
     
     private static final long NS_POR_SEGUNDO = 1_000_000_000L;
     private static final long NS_POR_TICK = NS_POR_SEGUNDO / 60;
-    private final long nsPorFrame;
+    private volatile long nsPorFrame;
     private final boolean interpolar;
     
     private final Juego.Juego juego;
@@ -88,6 +88,19 @@ public final class RenderThread implements Runnable {
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    /** Actualiza el límite de FPS (0=60,1=120,2=144,3=sin límite). */
+    public void setLimiteFPS(int modo) {
+        long nuevoNs;
+        switch (modo) {
+            case 0: nuevoNs = NS_POR_SEGUNDO / 60; break;
+            case 1: nuevoNs = NS_POR_SEGUNDO / 120; break;
+            case 2: nuevoNs = NS_POR_SEGUNDO / 144; break;
+            case 3: nuevoNs = 1; break; // sin límite, render tan rápido como pueda
+            default: nuevoNs = NS_POR_SEGUNDO / 60;
+        }
+        this.nsPorFrame = nuevoNs;
     }
     
     /** Obtiene un buffer que no está siendo leído por el hilo de render. */

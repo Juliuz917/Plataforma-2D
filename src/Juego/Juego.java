@@ -89,6 +89,10 @@ public class Juego extends Canvas implements Runnable {
     private static Rectangle boundsVentana = null;
     private static volatile boolean enPantallaCompleta = false;
     private static boolean cambioPantallaEnCurso = false;
+    private static int calidadParticulas = 2; // 0=baja,1=media,2=alta
+    private static boolean postProceso = true;
+    private static int limiteFPS = 0; // 0=60,1=120,2=144,3=sin límite
+    private static boolean vsync = true;
 
     private static ImageIcon cargarIcono() {
         try {
@@ -539,6 +543,22 @@ public class Juego extends Canvas implements Runnable {
     public static int getAlto() { return ALTO; }
     public static boolean isPantallaCompleta() { return enPantallaCompleta; }
     public static EstadoJuego getEstadoActual() { return estadoActual; }
+
+    // ==================== OPCIONES DE GRÁFICOS ====================
+    public static int getCalidadParticulas() { return calidadParticulas; }
+    public static void setCalidadParticulas(int c) { calidadParticulas = Math.max(0, Math.min(2, c)); }
+    public static boolean isPostProceso() { return postProceso; }
+    public static void setPostProceso(boolean p) { postProceso = p; }
+    public static int getLimiteFPS() { return limiteFPS; }
+    public static void setLimiteFPS(int l) { 
+        limiteFPS = Math.max(0, Math.min(3, l)); 
+        if (renderThread != null) {
+            renderThread.setLimiteFPS(limiteFPS);
+        }
+    }
+    public static boolean isVSync() { return vsync; }
+    public static void setVSync(boolean v) { vsync = v; }
+
     public static float getFadeTransicion() { return fadeTransicion; }
     public static RenderThread getRenderThread() { return renderThread; }
     public static int[] getNivelesMejoras() { return nivelesMejoras; }

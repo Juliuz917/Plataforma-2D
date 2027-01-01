@@ -21,6 +21,10 @@ public class OpcionesSistema {
     private static final String KEY_SONIDO = "sonido";
     private static final String KEY_VOLUMEN = "volumen";
     private static final String KEY_MODO_VENTANA = "modoVentana";
+    private static final String KEY_CALIDAD_PARTICULAS = "calidadParticulas"; // 0=baja,1=media,2=alta
+    private static final String KEY_POST_PROCESO = "postProceso"; // 0=off,1=on
+    private static final String KEY_LIMITE_FPS = "limiteFPS"; // 0=60,1=120,2=144,3=sin limite
+    private static final String KEY_VSYNC = "vsync"; // 0=off,1=on
 
     /**
      * Carga las preferencias guardadas y las aplica al AudioManager y al modo de ventana.
@@ -57,6 +61,22 @@ public class OpcionesSistema {
                 int m = Integer.parseInt(modo.trim());
                 Juego.establecerModoVentana(m);
             }
+            String calidadParticulas = props.getProperty(KEY_CALIDAD_PARTICULAS);
+            if (calidadParticulas != null) {
+                Juego.setCalidadParticulas(Integer.parseInt(calidadParticulas.trim()));
+            }
+            String postProceso = props.getProperty(KEY_POST_PROCESO);
+            if (postProceso != null) {
+                Juego.setPostProceso(Boolean.parseBoolean(postProceso.trim()));
+            }
+            String limiteFPS = props.getProperty(KEY_LIMITE_FPS);
+            if (limiteFPS != null) {
+                Juego.setLimiteFPS(Integer.parseInt(limiteFPS.trim()));
+            }
+            String vsync = props.getProperty(KEY_VSYNC);
+            if (vsync != null) {
+                Juego.setVSync(Boolean.parseBoolean(vsync.trim()));
+            }
         } catch (NumberFormatException e) {
             System.err.println("OpcionesSistema: valores inválidos, usando valores por defecto: " + e.getMessage());
         }
@@ -72,6 +92,10 @@ public class OpcionesSistema {
             props.setProperty(KEY_VOLUMEN, String.format(java.util.Locale.ROOT, "%.3f", audio.getVolumenMaestro()));
         }
         props.setProperty(KEY_MODO_VENTANA, String.valueOf(Juego.obtenerModoVentana()));
+        props.setProperty(KEY_CALIDAD_PARTICULAS, String.valueOf(Juego.getCalidadParticulas()));
+        props.setProperty(KEY_POST_PROCESO, String.valueOf(Juego.isPostProceso()));
+        props.setProperty(KEY_LIMITE_FPS, String.valueOf(Juego.getLimiteFPS()));
+        props.setProperty(KEY_VSYNC, String.valueOf(Juego.isVSync()));
 
         File destino = new File(ARCHIVO);
         File temporal = new File(ARCHIVO + ".tmp");
