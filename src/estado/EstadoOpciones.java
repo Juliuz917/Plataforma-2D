@@ -16,12 +16,17 @@ import control.Teclado;
  */
 public class EstadoOpciones extends EstadoJuego {
     private static final String[] ETIQUETAS = {
-        "Pantalla completa", "Sonido", "Volumen", "Volver"
+        "Pantalla completa", "Sonido", "Volumen",
+        "Calidad Partículas", "Post-Proceso", "Límite FPS", "V-Sync", "Volver"
     };
     private static final int OPCION_PANTALLA = 0;
     private static final int OPCION_SONIDO = 1;
     private static final int OPCION_VOLUMEN = 2;
-    private static final int OPCION_VOLVER = 3;
+    private static final int OPCION_CALIDAD_PARTICULAS = 3;
+    private static final int OPCION_POST_PROCESO = 4;
+    private static final int OPCION_LIMITE_FPS = 5;
+    private static final int OPCION_VSYNC = 6;
+    private static final int OPCION_VOLVER = 7;
 
     private int opcionSeleccionada = 0;
     private int tick = 0;
@@ -103,6 +108,40 @@ public class EstadoOpciones extends EstadoJuego {
                     }
                     OpcionesSistema.guardar(audio);
                 }
+                case OPCION_CALIDAD_PARTICULAS -> {
+                    if (izquierda || derecha || enter) {
+                        int nuevo = Juego.getCalidadParticulas();
+                        if (izquierda) nuevo--;
+                        else nuevo++; // derecha o enter sube
+                        Juego.setCalidadParticulas(nuevo);
+                        OpcionesSistema.guardar(Juego.getAudio());
+                        Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+                    }
+                }
+                case OPCION_POST_PROCESO -> {
+                    if (enter || izquierda || derecha) {
+                        Juego.setPostProceso(!Juego.isPostProceso());
+                        OpcionesSistema.guardar(Juego.getAudio());
+                        Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+                    }
+                }
+                case OPCION_LIMITE_FPS -> {
+                    if (izquierda || derecha || enter) {
+                        int modo = Juego.getLimiteFPS();
+                        if (izquierda) modo--;
+                        else modo++; // derecha o enter sube
+                        Juego.setLimiteFPS(modo);
+                        OpcionesSistema.guardar(Juego.getAudio());
+                        Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+                    }
+                }
+                case OPCION_VSYNC -> {
+                    if (enter || izquierda || derecha) {
+                        Juego.setVSync(!Juego.isVSync());
+                        OpcionesSistema.guardar(Juego.getAudio());
+                        Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+                    }
+                }
                 case OPCION_VOLVER -> {
                     if (enter) {
                         Juego.getAudio().reproducir(AudioManager.SFX_MENU);
@@ -147,7 +186,7 @@ public class EstadoOpciones extends EstadoJuego {
 
         // Panel principal
         int panelW = Math.min(500, w - 60);
-        int panelH = 290;
+        int panelH = 520;
         int panelX = (w - panelW) / 2;
         int panelY = 112 + desliz;
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.BORDE);
@@ -196,6 +235,34 @@ public class EstadoOpciones extends EstadoJuego {
                     int barraW = rowW - 28;
                     EstiloUI.barra(rs, barraX, barraY, barraW, 8, audio.getVolumenMaestro(),
                         EstiloUI.ACENTO, EstiloUI.ACENTO_OSCURO, 0xFF0A0A14, EstiloUI.BORDE_SUAVE);
+                }
+                case OPCION_CALIDAD_PARTICULAS -> {
+                    String[] valores = { "BAJA", "MEDIA", "ALTA" };
+                    String valor = valores[Juego.getCalidadParticulas()];
+                    int colorValor = seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO;
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, colorValor, 1);
+                    EstiloUI.texto(rs, "IZQ/DER: CAMBIAR CALIDAD", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                }
+                case OPCION_POST_PROCESO -> {
+                    boolean activo = Juego.isPostProceso();
+                    String valor = activo ? "ACTIVADO" : "DESACTIVADO";
+                    int colorValor = activo ? EstiloUI.VERDE : EstiloUI.ROJO;
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.texto(rs, "IZQ/DER/ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                }
+                case OPCION_LIMITE_FPS -> {
+                    String[] valores = { "60 FPS", "120 FPS", "144 FPS", "SIN LÍMITE" };
+                    String valor = valores[Juego.getLimiteFPS()];
+                    int colorValor = seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO;
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, colorValor, 1);
+                    EstiloUI.texto(rs, "IZQ/DER/ENTER: CAMBIAR LÍMITE", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                }
+                case OPCION_VSYNC -> {
+                    boolean activo = Juego.isVSync();
+                    String valor = activo ? "ACTIVADO" : "DESACTIVADO";
+                    int colorValor = activo ? EstiloUI.VERDE : EstiloUI.ROJO;
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.texto(rs, "IZQ/DER/ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
                 }
                 case OPCION_VOLVER -> {
                     EstiloUI.textoDerecha(rs, "VOLVER AL MENU", rowX + rowW - 14, y + 10, EstiloUI.TEXTO_APAGADO, 1);
