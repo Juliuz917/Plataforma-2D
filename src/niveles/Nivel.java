@@ -69,14 +69,14 @@ public class Nivel {
 
     // Biomas (regiones rectangulares del mapa con diferentes tipos de suelo)
     private List<int[]> biomas; // [x, y, w, h, tipoBioma] en tiles
-    private static final int BIOMA_CESPED = 0;
-    private static final int BIOMA_ARENA = 1;
-    private static final int BIOMA_LAVA = 2;
-    private static final int BIOMA_HIELO = 3;
-    private static final int BIOMA_BOSQUE = 4;
-    private static final int BIOMA_PANTANO = 5;  // Agua estancada, movimiento lento
-    private static final int BIOMA_CRISTAL = 6;  // Suelo brillante, púrpura
-    private static final int BIOMA_NIEBLA = 7;   // Niebla, reduce visibilidad
+    public static final int BIOMA_CESPED = 0;
+    public static final int BIOMA_ARENA = 1;
+    public static final int BIOMA_LAVA = 2;
+    public static final int BIOMA_HIELO = 3;
+    public static final int BIOMA_BOSQUE = 4;
+    public static final int BIOMA_PANTANO = 5;  // Agua estancada, movimiento lento
+    public static final int BIOMA_CRISTAL = 6;  // Suelo brillante, púrpura
+    public static final int BIOMA_NIEBLA = 7;   // Niebla, reduce visibilidad
 
     // Sprites para tiles
     private Sprite spriteCesped;
@@ -889,6 +889,22 @@ public class Nivel {
     public int getTile(int x, int y) {
         if (x >= 0 && x < ancho && y >= 0 && y < alto) return tiles[x + y * ancho];
         return TILE_MURO;
+    }
+
+    /**
+     * Devuelve el tipo de bioma en las coordenadas dadas (en píxeles).
+     * Si no hay bioma, devuelve BIOMA_CESPED.
+     */
+    public int getBiomaEn(int px, int py) {
+        int tx = px / LADO_TILE;
+        int ty = py / LADO_TILE;
+        for (int[] bioma : biomas) {
+            int bx = bioma[0], by = bioma[1], bw = bioma[2], bh = bioma[3], tipo = bioma[4];
+            if (tx >= bx && tx < bx + bw && ty >= by && ty < by + bh) {
+                return tipo;
+            }
+        }
+        return BIOMA_CESPED;
     }
     public List<Enemigo> getEnemigos() { return enemigos; }
     public List<Entidad> getEntidades() { return entidades; }

@@ -133,6 +133,60 @@ public class EmisorParticulas {
         }
     }
 
+    // ==================== PARTÍCULAS DE CLIMA / ENTORNO (avanzadas) ====================
+
+    /** Lluvia: partículas que caen hacia abajo rápido en un área rectangular. */
+    public void emitirLluvia(float x, float y, float w, float h, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            float px = x + (float)(Math.random() * w);
+            float py = y + (float)(Math.random() * h);
+            float vx = (float)(Math.random() * 1.0 - 0.5); // ligera deriva lateral
+            float vy = 3.0f + (float)(Math.random() * 3.0f); // caen rápido hacia abajo
+            float vida = 15 + (float)(Math.random() * 10);
+            float tamano = 1 + (float)(Math.random() * 2);
+            pool.activar(px, py, vx, vy, vida, tamano);
+        }
+    }
+
+    /** Nieve: partículas que caen lento con oscilación lateral. */
+    public void emitirNieve(float x, float y, float w, float h, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            float px = x + (float)(Math.random() * w);
+            float py = y + (float)(Math.random() * h);
+            float vx = (float)(Math.sin(Math.random() * Math.PI * 2) * 0.5); // oscilación
+            float vy = 0.5f + (float)(Math.random() * 1.0f); // caen lento
+            float vida = 40 + (float)(Math.random() * 30); // duran más
+            float tamano = 2 + (float)(Math.random() * 2);
+            pool.activar(px, py, vx, vy, vida, tamano);
+        }
+    }
+
+    /** Polvo: partículas que flotan aleatoriamente (desierto, cuevas). */
+    public void emitirPolvo(float x, float y, float w, float h, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            float px = x + (float)(Math.random() * w);
+            float py = y + (float)(Math.random() * h);
+            float vx = (float)(Math.random() * 2.0 - 1.0); // deriva lateral
+            float vy = (float)(Math.random() * 2.0 - 1.0); // deriva vertical
+            float vida = 30 + (float)(Math.random() * 30);
+            float tamano = 1 + (float)(Math.random() * 2);
+            pool.activar(px, py, vx, vy, vida, tamano);
+        }
+    }
+
+    /** Luciérnagas: partículas que se mueven lentamente con brillo (bosque, noche). */
+    public void emitirLuciérnagas(float x, float y, float w, float h, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            float px = x + (float)(Math.random() * w);
+            float py = y + (float)(Math.random() * h);
+            float vx = (float)(Math.random() * 1.0 - 0.5);
+            float vy = (float)(Math.random() * 1.0 - 0.5);
+            float vida = 60 + (float)(Math.random() * 60); // duran mucho
+            float tamano = 2 + (float)(Math.random() * 2);
+            pool.activar(px, py, vx, vy, vida, tamano);
+        }
+    }
+
     /** Actualiza todas las partículas activas. */
     public void actualizar() {
         pool.actualizar();

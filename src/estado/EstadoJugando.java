@@ -110,7 +110,27 @@ public class EstadoJugando extends EstadoJuego {
         // Cámara con suavizado (lerp) centrada en el jugador
         int w = obtenerAnchoPantalla();
         int h = obtenerAltoPantalla();
-        
+
+        // Partículas de clima según el biome del jugador (lluvia, nieve, polvo, luciérnagas)
+        int biome = nivel.getBiomaEn((int) jugador.getX(), (int) jugador.getY());
+        int camX = (int) camXSuave;
+        int camY = (int) camYSuave;
+        switch (biome) {
+            case Nivel.BIOMA_PANTANO:
+                emisorParticulas.emitirLluvia(camX, camY, w, h, 4);
+                break;
+            case Nivel.BIOMA_CRISTAL:
+            case Nivel.BIOMA_NIEBLA:
+                emisorParticulas.emitirNieve(camX, camY, w, h, 3);
+                break;
+            case Nivel.BIOMA_ARENA:
+                emisorParticulas.emitirPolvo(camX, camY, w, h, 3);
+                break;
+            case Nivel.BIOMA_BOSQUE:
+                emisorParticulas.emitirLuciérnagas(camX, camY, w, h, 2);
+                break;
+        }
+
         double camXObjetivo = jugador.getX() - w / 2.0;
         double camYObjetivo = jugador.getY() - h / 2.0;
 
@@ -165,7 +185,18 @@ public class EstadoJugando extends EstadoJuego {
     public void construirRenderState(RenderState rs) {
         // Activar efectos de pantalla solo en el juego (no en menús)
         rs.usarIluminacion = false;
-        rs.usarPostProceso = false;
+        rs.usarPostProceso = true;
+
+        // Vignette dinámica según vida del jugador (más oscura con poca vida)
+        if (jugador != null && pantalla != null) {
+            float vidaNorm = (float) jugador.getVida() / Math.max(1, jugador.getVidaMaxima());
+            pantalla.setVidaJugador(vidaNorm);
+        }
+
+        // Scanline retro sutil para textura de pantalla
+        if (pantalla != null) {
+            pantalla.getPostProceso().setScanlineIntensidad(0.08f);
+        }
 
         // 1. Nivel: tiles + entidades (mundo, afectado por cámara/shake)
         nivel.construirRenderState(rs, pantalla);

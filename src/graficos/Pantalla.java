@@ -205,6 +205,14 @@ public class Pantalla {
      */
     public PostProceso getPostProceso() { return postProceso; }
     
+    /**
+     * Actualiza la vida normalizada del jugador (0 = crítica, 1 = llena) para
+     * intensificar la vignette cuando hay poca vida.
+     */
+    public void setVidaJugador(float vidaNormalizada) {
+        postProceso.setVidaJugador(vidaNormalizada);
+    }
+    
     public int obtenerAncho() { return ancho; }
     public int obtenerAlto() { return alto; }
     
