@@ -16,6 +16,7 @@ public class EstadoTienda extends EstadoJuego {
 
     private Jugador jugador;
     private int seleccion = 0; // Índice de mejora seleccionada (0-3)
+    private int tickSeleccion = 0; // Para pop de selección
     private boolean abierta = true;
     // Referencia al estado anterior (EstadoJugando) para volver al cerrar sin perder progreso
     private final EstadoJuego estadoAnterior;
@@ -54,6 +55,7 @@ public class EstadoTienda extends EstadoJuego {
     public void actualizar() {
         if (!abierta) return;
         tick++;
+        if (tickSeleccion < 1000) tickSeleccion++;
         if (mensajeTimer > 0) {
             mensajeTimer--;
             if (mensajeTimer == 0) mensaje = "";
@@ -63,9 +65,11 @@ public class EstadoTienda extends EstadoJuego {
         boolean abajo = teclado.abajoPresionado || teclado.sPresionado;
         if (arriba && !abajo) {
             seleccion = (seleccion - 1 + NOMBRES.length) % NOMBRES.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         } else if (abajo && !arriba) {
             seleccion = (seleccion + 1) % NOMBRES.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
 
@@ -172,9 +176,12 @@ public class EstadoTienda extends EstadoJuego {
         int startY = panelY + 54;
         int[] niveles = Juego.getNivelesMejoras();
 
+        // "Pop" del elemento seleccionado al navegar (ease-out)
+        int popSeleccion = Math.round((1f - EstiloUI.easeOutCubic(Math.min(1f, tickSeleccion / 8f))) * 4f);
+
         for (int i = 0; i < NOMBRES.length; i++) {
             boolean seleccionado = (i == seleccion);
-            int y = startY + i * (rowH + 8);
+            int y = startY + i * (rowH + 8) - (seleccionado ? popSeleccion : 0);
             int nivelActual = niveles[i];
             int precio = calcularPrecio(i);
             boolean puedeComprar = jugador.getMonedas() >= precio;
