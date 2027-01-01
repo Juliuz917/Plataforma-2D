@@ -156,7 +156,7 @@ public class EstadoTienda extends EstadoJuego {
         int panelW = Math.min(580, w - 40);
         int panelH = 404;
         int panelX = (w - panelW) / 2;
-        int panelY = 98;
+        int panelY = 98 + EstiloUI.deslizEntrada(tick, 14, 28);
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.ORO_OSCURO);
         EstiloUI.rect(rs, panelX, panelY, panelW, 4, EstiloUI.ORO, 0);
 

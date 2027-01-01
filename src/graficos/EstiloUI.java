@@ -185,6 +185,49 @@ public final class EstiloUI {
         return 0.5f + 0.5f * (float) Math.sin(tick * (double) velocidad);
     }
 
+    // ==================== EASING ====================
+
+    /** Ease-out cúbico: arranque rápido y frenado suave (t en 0..1). */
+    public static float easeOutCubic(float t) {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        float u = 1f - t;
+        return 1f - u * u * u;
+    }
+
+    /** Ease-out con ligero overshoot, para "pop" de elementos (t en 0..1). */
+    public static float easeOutBack(float t) {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        final float c1 = 1.70158f;
+        final float c3 = c1 + 1f;
+        float u = t - 1f;
+        return 1f + c3 * u * u * u + c1 * u * u;
+    }
+
+    /** Ease-in-out cuadrático: arranque y frenado suaves (t en 0..1). */
+    public static float easeInOutQuad(float t) {
+        if (t <= 0f) return 0f;
+        if (t >= 1f) return 1f;
+        if (t < 0.5f) return 2f * t * t;
+        float u = -2f * t + 2f;
+        return 1f - u * u / 2f;
+    }
+
+    /**
+     * Desplazamiento vertical de entrada para paneles/títulos: empieza en
+     * 'distancia' píxeles (más abajo) y sube hasta 0 con ease-out.
+     *
+     * @param tick     ticks desde que apareció el estado
+     * @param duracion duración de la animación en ticks (p.ej. 16)
+     * @param distancia píxeles de desplazamiento inicial (positivo = desde abajo)
+     */
+    public static int deslizEntrada(int tick, int duracion, int distancia) {
+        if (duracion <= 0) return 0;
+        float t = Math.min(1f, Math.max(0, tick) / (float) duracion);
+        return Math.round((1f - easeOutCubic(t)) * distancia);
+    }
+
     /** Degradado de fondo vertical con pulso (0..1) aplicado a dos colores base. */
     public static void fondoDegradado(RenderState rs, int w, int h, int colorArriba, int colorAbajo) {
         rs.gradientes.add(new RenderState.GradienteSnapshot(0, 0, w, h, colorArriba, colorAbajo));

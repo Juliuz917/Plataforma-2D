@@ -90,7 +90,7 @@ public class EstadoTalentos extends EstadoJuego {
         int panelW = Math.min(560, w - 40);
         int panelH = h - 60;
         int panelX = (w - panelW) / 2;
-        int panelY = 30;
+        int panelY = 30 + EstiloUI.deslizEntrada(tickAnimacion, 14, 28);
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.ACENTO);
         EstiloUI.rect(rs, panelX, panelY, panelW, 4, EstiloUI.ACENTO, 0);
 

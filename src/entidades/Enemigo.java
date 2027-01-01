@@ -323,6 +323,8 @@ public class Enemigo extends Entidad {
 
         if (vida <= 0) {
             eliminado = true;
+            // Hit-stop al derrotar: más largo para jefes, da peso al golpe final
+            Juego.solicitarHitStop(esJefe ? 8 : 3);
             Juego.getAudio().reproducir(esJefe ? AudioManager.SFX_JEFE : AudioManager.SFX_GOLPE);
             // Generar partículas de muerte (más para jefe)
             int particulasMuerte = esJefe ? 25 : 12;

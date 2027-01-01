@@ -87,8 +87,12 @@ public class EstadoGameOver extends EstadoJuego {
         EstiloUI.rect(rs, 0, 0, w, 3, 0xFFA8202C, 0);
         EstiloUI.rect(rs, 0, h - 3, w, 3, 0xFF5A1018, 0);
 
+        // Animación de entrada con ease-out (el game over "cae" ligeramente)
+        int desliz = EstiloUI.deslizEntrada(tickTitulo, 20, 36);
+        int balanceo = (int) Math.round(Math.sin(tickTitulo * 0.05) * 2.0);
+
         // Título GAME OVER con brillo pulsante
-        int tituloY = 56;
+        int tituloY = 56 + balanceo + desliz;
         int colorTitulo = EstiloUI.mezclar(0xFFE03A3A, 0xFFFF7070, pulso);
         EstiloUI.textoCentrado(rs, "GAME OVER", w / 2 + 3, tituloY + 4, 0xFF2A0000, 2);
         EstiloUI.textoCentrado(rs, "GAME OVER", w / 2, tituloY, colorTitulo, 2);
@@ -97,7 +101,7 @@ public class EstadoGameOver extends EstadoJuego {
         int panelW = 420;
         int panelH = 330;
         int panelX = (w - panelW) / 2;
-        int panelY = 132;
+        int panelY = 132 + desliz;
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, 0xFF7A2028);
 
         EstiloUI.textoCentradoSinSombra(rs, "HAS CAIDO EN LA MAZMORRA", w / 2, panelY + 14, 0xFFD08088, 1);

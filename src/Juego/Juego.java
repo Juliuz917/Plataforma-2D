@@ -70,6 +70,12 @@ public class Juego extends Canvas implements Runnable {
     private static boolean enTransicion = false;
     private static final float FADE_VELOCIDAD = 0.05f;
 
+    // Hit-stop: micro-pausa de la simulación en impactos fuertes.
+    // El render, el shake y la UI siguen vivos (patrón game-feel: congelar
+    // solo la simulación unos pocos ticks para dar peso al golpe).
+    private static int hitStopTicks = 0;
+    private static final int HIT_STOP_MAX = 8;
+
     // Icono de la App
     private static final ImageIcon icono = cargarIcono();
 
@@ -167,6 +173,26 @@ public class Juego extends Canvas implements Runnable {
             Juego juego = new Juego();
             juego.iniciar();
         });
+    }
+
+    /**
+     * Solicita un hit-stop: congela la simulación los próximos 'ticks' ticks
+     * (1 tick = 1/60 s). Se queda el máximo solicitado si ya había uno activo.
+     */
+    public static void solicitarHitStop(int ticks) {
+        if (ticks > hitStopTicks) {
+            hitStopTicks = Math.min(ticks, HIT_STOP_MAX);
+        }
+    }
+
+    /**
+     * Curva de suavizado (smoothstep) para el fade de transiciones: acelera y
+     * desacelera en lugar de interpolar linealmente.
+     */
+    public static float suavizarFade(float t) {
+        if (t <= 0.0f) return 0.0f;
+        if (t >= 1.0f) return 1.0f;
+        return t * t * (3.0f - 2.0f * t);
     }
 
     /**
@@ -329,6 +355,7 @@ public class Juego extends Canvas implements Runnable {
                 }
                 estadoActual = estadoPendiente;
                 estadoPendiente = null;
+                hitStopTicks = 0;
                 if (estadoActual != null) {
                     estadoActual.entrar();
                 }
@@ -342,7 +369,12 @@ public class Juego extends Canvas implements Runnable {
         }
 
         if (estadoActual != null) {
-            estadoActual.actualizar();
+            if (hitStopTicks > 0) {
+                // Hit-stop activo: la simulación espera, el render sigue mostrando el último estado
+                hitStopTicks--;
+            } else {
+                estadoActual.actualizar();
+            }
         }
 
         // Construir RenderState para este frame en el buffer del render thread
@@ -360,7 +392,7 @@ public class Juego extends Canvas implements Runnable {
 
         // 2. Aplicar efectos globales (fade, shake, flash)
         if (fadeTransicion > 0.0f) {
-            rs.fadeAlpha = fadeTransicion;
+            rs.fadeAlpha = suavizarFade(fadeTransicion);
         }
         
         // Shake desde Pantalla (actualizado en render thread, pero leemos aquí para consistencia)

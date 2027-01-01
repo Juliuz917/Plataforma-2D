@@ -78,6 +78,10 @@ public class Jugador extends Entidad {
     // Animación suave: tiempo del último frame para bobbing
     private long ultimoTiempoAnimacion = 0;
 
+    // Squash & stretch: deformación procedural breve al atacar/dash/recibir daño
+    private float squash = 0f; // 0..1, decae con el tiempo
+    private int squashDir = 1; // 1 = estirar horizontal (ataque/dash), -1 = ensanchar (daño/giro)
+
     // Bonificaciones de talentos permanentes
     private double bonusCriticoProb = 0.0;
     private int bonusCriticoMult = 0;
@@ -104,6 +108,11 @@ public class Jugador extends Entidad {
     @Override
     public void actualizar() {
         moviendose = false;
+        // Decaimiento suave del squash & stretch
+        if (squash > 0f) {
+            squash -= 0.12f;
+            if (squash < 0f) squash = 0f;
+        }
         double dx = 0, dy = 0;
 
         // --- Movimiento ---
@@ -131,6 +140,8 @@ public class Jugador extends Entidad {
         // Dash con Shift (si está disponible y no en cooldown)
         if (teclado.shiftPresionado && tickDash == 0 && (dx != 0 || dy != 0)) {
             dashActivo = true;
+            squash = 1f;
+            squashDir = 1;
             tickDash = getCooldownDashEfectivo();
             historialDash.clear();
             double dashMult = getDistanciaDashEfectiva();
@@ -241,6 +252,8 @@ public class Jugador extends Entidad {
 
     private void iniciarAtaque(boolean cargado) {
         this.ataqueCargado = cargado;
+        squash = 1f;
+        squashDir = 1;
         int cooldownEfectivo;
         if (tickPowerUpAtaqueRapido > 0) {
             cooldownEfectivo = 5; // Ataque casi instantáneo durante power-up
@@ -342,6 +355,7 @@ public class Jugador extends Entidad {
                         kx = 1; ky = 0;
                     }
                     ((Enemigo) e).recibirDanio(danio, kx, ky);
+                    if (esCritico) Juego.solicitarHitStop(4);
 
                     System.out.println("¡Giratorio golpeó! Daño: " + danio + (esCritico ? " CRÍTICO!" : ""));
                 }
@@ -430,6 +444,9 @@ public class Jugador extends Entidad {
                         kx = 1; ky = 0;
                     }
                     ((Enemigo) e).recibirDanio(danioFinal, kx, ky);
+                    // Hit-stop extra en golpes críticos o cargados (impacto "pesado")
+                    if (esCritico) Juego.solicitarHitStop(4);
+                    if (ataqueCargado) Juego.solicitarHitStop(5);
                     System.out.println("¡Golpe!" + (ataqueCargado ? " CARGADO!" : "") + (esCritico ? " CRÍTICO!" : "") + " Enemigo vida: " + ((Enemigo) e).getVida());
                 }
             }
@@ -454,6 +471,10 @@ public class Jugador extends Entidad {
 
     public void recibirDanio(int cantidad) {
         if (tickInvencibilidad > 0) return; // Ignorar daño durante invencibilidad
+        // Feedback de impacto recibido: squash + breve hit-stop
+        squash = 1f;
+        squashDir = -1;
+        Juego.solicitarHitStop(4);
 
         // Aplicar reducción de daño por talento
         double reduccion = getReduccionDañoTalento();
@@ -820,8 +841,25 @@ public class Jugador extends Entidad {
         if (spriteAUsar != null) {
             BufferedImage img = spriteAUsar.getImagen();
             if (img != null) {
+                // Squash & stretch: deformación anclada al pie del sprite
+                int anchoDibujo = ancho;
+                int altoDibujo = alto;
+                int ajusteX = 0;
+                int ajusteY = 0;
+                if (squash > 0f) {
+                    float factor = squash * 0.18f;
+                    if (squashDir > 0) {
+                        anchoDibujo = Math.round(ancho * (1f + factor));
+                        altoDibujo = Math.round(alto * (1f - factor * 0.8f));
+                    } else {
+                        anchoDibujo = Math.round(ancho * (1f - factor * 0.7f));
+                        altoDibujo = Math.round(alto * (1f + factor));
+                    }
+                    ajusteX = (ancho - anchoDibujo) / 2;
+                    ajusteY = alto - altoDibujo;
+                }
                 rs.entidades.add(new RenderState.EntitySnapshot(
-                    (int)x, (int)y + offsetY, ancho, alto, img, 1.0f, false
+                    (int)x + ajusteX, (int)y + offsetY + ajusteY, anchoDibujo, altoDibujo, img, 1.0f, false
                 ));
             }
         }

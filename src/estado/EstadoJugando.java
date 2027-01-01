@@ -169,7 +169,7 @@ public class EstadoJugando extends EstadoJuego {
         // 6. Fade overlay (transiciones)
         float fade = Juego.getFadeTransicion();
         if (fade > 0.0f) {
-            rs.fadeAlpha = fade;
+            rs.fadeAlpha = Juego.suavizarFade(fade);
         }
     }
 

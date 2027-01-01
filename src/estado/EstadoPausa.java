@@ -61,11 +61,11 @@ public class EstadoPausa extends EstadoJuego {
         rs.overlayColor = 0xFF000030;
         rs.overlayAlpha = 0.62f;
 
-        // 3. Panel central
+        // 3. Panel central (entrada deslizante con ease-out)
         int panelW = 340;
         int panelH = 238;
         int panelX = (w - panelW) / 2;
-        int panelY = (h - panelH) / 2;
+        int panelY = (h - panelH) / 2 + EstiloUI.deslizEntrada(tickTitulo, 12, 26);
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.ACENTO);
         EstiloUI.rect(rs, panelX, panelY, panelW, 4, EstiloUI.ACENTO, 0);
 

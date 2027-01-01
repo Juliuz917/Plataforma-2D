@@ -77,8 +77,12 @@ public class EstadoMenu extends EstadoJuego {
         EstiloUI.rect(rs, 0, 0, w, 3, EstiloUI.ACENTO, 0);
         EstiloUI.rect(rs, 0, h - 3, w, 3, EstiloUI.ACENTO_OSCURO, 0);
 
+        // Animación de entrada (deslizamiento con ease-out) + balanceo sutil del título
+        int desliz = EstiloUI.deslizEntrada(tickTitulo, 18, 34);
+        int balanceo = (int) Math.round(Math.sin(tickTitulo * 0.045) * 2.0);
+
         // Título con sombra y brillo pulsante
-        int tituloY = 84;
+        int tituloY = 84 + balanceo + desliz;
         int colorTitulo = EstiloUI.mezclar(0xFFC8961E, 0xFFFFE066, pulso);
         EstiloUI.textoCentrado(rs, "DUNGEONS & RAIDS", w / 2 + 3, tituloY + 4, 0xFF000000, 3);
         EstiloUI.textoCentrado(rs, "DUNGEONS & RAIDS", w / 2, tituloY, colorTitulo, 3);
@@ -95,7 +99,7 @@ public class EstadoMenu extends EstadoJuego {
         int panelW = 290;
         int panelH = 138;
         int panelX = (w - panelW) / 2;
-        int panelY = 224;
+        int panelY = 224 + desliz;
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.BORDE);
 
         for (int i = 0; i < opciones.length; i++) {
@@ -105,8 +109,8 @@ public class EstadoMenu extends EstadoJuego {
             EstiloUI.boton(rs, texto, w / 2, y, panelW - 24, 2, seleccionado, EstiloUI.ACENTO, pulso);
         }
 
-        // Panel de ayuda inferior
-        int infoY = h - 74;
+        // Panel de ayuda inferior (entra un poco más tarde y con la mitad de recorrido)
+        int infoY = h - 74 + desliz / 2;
         EstiloUI.panel(rs, w / 2 - 250, infoY, 500, 50, 0xB0101020, EstiloUI.BORDE_SUAVE);
         EstiloUI.textoCentradoSinSombra(rs, "ARRIBA/ABAJO O W/S: NAVEGAR    ENTER: SELECCIONAR", w / 2, infoY + 12, EstiloUI.TEXTO_SUAVE, 1);
         EstiloUI.textoCentradoSinSombra(rs, "F11: PANTALLA COMPLETA", w / 2, infoY + 28, EstiloUI.TEXTO_APAGADO, 1);

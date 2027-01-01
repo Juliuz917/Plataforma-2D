@@ -135,8 +135,12 @@ public class EstadoOpciones extends EstadoJuego {
         EstiloUI.rect(rs, 0, 0, w, 3, EstiloUI.ACENTO, 0);
         EstiloUI.rect(rs, 0, h - 3, w, 3, EstiloUI.ACENTO_OSCURO, 0);
 
+        // Animación de entrada
+        int desliz = EstiloUI.deslizEntrada(tick, 18, 30);
+        int balanceo = (int) Math.round(Math.sin(tick * 0.045) * 2.0);
+
         // Título
-        int tituloY = 56;
+        int tituloY = 56 + balanceo + desliz;
         int colorTitulo = EstiloUI.mezclar(0xFF29B6D8, 0xFF7DF3FF, pulso);
         EstiloUI.textoCentrado(rs, "OPCIONES", w / 2 + 2, tituloY + 3, 0xFF000000, 2);
         EstiloUI.textoCentrado(rs, "OPCIONES", w / 2, tituloY, colorTitulo, 2);
@@ -145,7 +149,7 @@ public class EstadoOpciones extends EstadoJuego {
         int panelW = Math.min(500, w - 60);
         int panelH = 290;
         int panelX = (w - panelW) / 2;
-        int panelY = 112;
+        int panelY = 112 + desliz;
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.BORDE);
         EstiloUI.separador(rs, panelX + 20, panelY + 10, panelW - 40, EstiloUI.BORDE_SUAVE);
 
