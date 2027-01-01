@@ -78,6 +78,9 @@ public final class Sprite {
     public static Sprite enemigoExplosivo; // Slime explosivo (explota al morir)
     public static Sprite enemigoEspectro;  // Espectro (atraviesa paredes)
     public static Sprite enemigoSilvano;   // Silvano (se cura en césped)
+    public static Sprite cofre;            // Cofre cerrado/abierto
+    public static Sprite puerta;           // Puerta cerrada/abierta
+    public static Sprite interruptor;      // Interruptor desactivado/activado
     public static Sprite enemigoBerserker; // Berserker (rápido, alto daño)
     public static Sprite enemigoInvocador; // Invocador (invoca séquitos)
     public static Sprite enemigoTanquePesado; // Tanque pesado (mucha vida, lento)
@@ -150,6 +153,9 @@ public final class Sprite {
         enemigoExplosivo = crearEnemigoExplosivo(32, 0xAA0000); // Slime explosivo rojo
         enemigoEspectro = crearEnemigoEspectro(32, 0xAA00AA); // Espectro púrpura
         enemigoSilvano = crearEnemigoSilvano(32, 0x4CAF50); // Silvano verde bosque
+        cofre = crearCofre(32, 0x8B4513); // Cofre marrón cerrado
+        puerta = crearPuerta(32, 0x8B4513); // Puerta de madera cerrada
+        interruptor = crearInterruptor(32, 0x555555); // Interruptor gris
         enemigoBerserker = crearEnemigoBerserker(32, 0x8B0000); // Berserker rojo oscuro, rápido y peligroso
         enemigoInvocador = crearEnemigoInvocador(32, 0x4B0082); // Invocador índigo, invoca séquitos
         enemigoTanquePesado = crearEnemigoTanquePesado(32, 0x444444); // Tanque pesado gris, mucha vida lento
@@ -2373,6 +2379,177 @@ public final class Sprite {
             imagenes[i] = frames[i].getImagen();
         }
         return new Animation(imagenes, velocidad, bucle);
+    }
+
+    // === SPRITES DE OBJETOS INTERACTIVOS ===
+
+    private static Sprite crearCofre(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 13;
+
+        // Cuerpo del cofre (marrón con bordes más oscuros)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 60);
+                        int bg = Math.max(0, cg - 60);
+                        int bb = Math.max(0, cb - 60);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Tapa del cofre (línea horizontal más oscura)
+        for (int x = cx - 8; x <= cx + 8; x++) {
+            if (x >= 0 && x < lado) {
+                s.pixeles[x + (cy-4)*lado] = 0xFF5C3A21;
+                s.pixeles[x + (cy-3)*lado] = 0xFF5C3A21;
+            }
+        }
+        // Cerradura (rectángulo dorado en el centro)
+        for (int x = cx - 2; x <= cx + 2; x++) {
+            for (int y = cy - 2; y <= cy + 2; y++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    s.pixeles[x + y * lado] = 0xFFD4AF37;
+                }
+            }
+        }
+        // Bordes del cofre
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio && x*x + y*y > (radio-2)*(radio-2)) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF5C3A21;
+                    }
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearPuerta(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 14;
+
+        // Cuerpo de la puerta (marrón rojizo, más rectangular)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -10; x <= 10; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 40);
+                        int bg = Math.max(0, cg - 40);
+                        int bb = Math.max(0, cb - 40);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Bisagras (líneas verticales a los lados)
+        for (int y = -radio; y <= radio; y += 4) {
+            for (int dx = -2; dx <= 2; dx++) {
+                int px = cx - 12 + dx;
+                int py = cy + y;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFF8B4513;
+                }
+                px = cx + 12 + dx;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFF8B4513;
+                }
+            }
+        }
+        // Manilla (círculo dorado a la derecha)
+        for (int y = -3; y <= 3; y++) {
+            for (int x = 6; x <= 10; x++) {
+                int px = cx + x;
+                int py = cy + y;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    float d = (float) Math.sqrt((x-8)*(x-8) + y*y);
+                    if (d <= 2) {
+                        s.pixeles[px + py * lado] = 0xFFD4AF37;
+                    }
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearInterruptor(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 10;
+
+        // Base del interruptor (círculo gris)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 30);
+                        int bg = Math.max(0, cg - 30);
+                        int bb = Math.max(0, cb - 30);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Palanca (línea diagonal más clara)
+        for (int i = -4; i <= 4; i++) {
+            int px = cx + i;
+            int py = cy - i;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFCCCCCC;
+            }
+        }
+        // Centro brillante
+        s.pixeles[cx + cy*lado] = 0xFFFFFFFF;
+        return s;
     }
 
 }

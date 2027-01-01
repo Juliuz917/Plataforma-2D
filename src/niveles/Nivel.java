@@ -8,6 +8,10 @@ import entidades.Moneda;
 import entidades.OrbeXP;
 import entidades.Proyectil;
 import entidades.PowerUp;
+import entidades.Cofre;
+import entidades.Puerta;
+import entidades.Interruptor;
+import entidades.ObjetoInteractivo;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
@@ -45,6 +49,7 @@ public class Nivel {
     private List<Enemigo> enemigos;
     private List<Proyectil> proyectiles;
     private Jugador jugador;
+    private List<ObjetoInteractivo> objetosInteractivos;
     private Random random;
 
     // Emisor de partículas para enemigos
@@ -99,12 +104,14 @@ public class Nivel {
         this.proyectiles = new ArrayList<>();
         this.arbustos = new ArrayList<>();
         this.biomas = new ArrayList<>();
+        this.objetosInteractivos = new ArrayList<>();
         this.random = new Random();
 
         cargarSprites();
         generarNivel();
         generarBiomas();
         iniciarOleada(1);
+        generarObjetosInteractivos();
     }
 
     public void setEmisorParticulas(EmisorParticulas emisor) {
@@ -908,6 +915,7 @@ public class Nivel {
     }
     public List<Enemigo> getEnemigos() { return enemigos; }
     public List<Entidad> getEntidades() { return entidades; }
+    public List<ObjetoInteractivo> getObjetosInteractivos() { return objetosInteractivos; }
     public Jugador getJugador() { return jugador; }
 
     public int getOleadaActual() { return oleadaActual; }
@@ -917,6 +925,76 @@ public class Nivel {
     // Añadir entidad dinámicamente (orbes XP, partículas, etc.)
     public void agregarEntidad(Entidad e) {
         entidades.add(e);
+    }
+
+    /**
+     * Añade un objeto interactivo (cofre, puerta, interruptor) al nivel.
+     */
+    public void agregarObjetoInteractivo(ObjetoInteractivo o) {
+        o.setNivelRef(this);
+        objetosInteractivos.add(o);
+        entidades.add(o);
+    }
+
+    /**
+     * Genera objetos interactivos distribuidos por el mapa (evitando el área segura central).
+     */
+    private void generarObjetosInteractivos() {
+        int cx = ancho / 2;
+        int cy = alto / 2;
+        int radioSeguro = 6; // tiles alrededor del centro donde no se generan objetos
+
+        // Cofres: 2-4
+        int numCofres = 2 + random.nextInt(3);
+        for (int i = 0; i < numCofres; i++) {
+            ObjetoInteractivo cofre = generarObjetoEnPosicionValida(TipoObjeto.COFRE, cx, cy, radioSeguro);
+            if (cofre != null) agregarObjetoInteractivo(cofre);
+        }
+
+        // Puertas: 1-2
+        int numPuertas = 1 + random.nextInt(2);
+        for (int i = 0; i < numPuertas; i++) {
+            ObjetoInteractivo puerta = generarObjetoEnPosicionValida(TipoObjeto.PUERTA, cx, cy, radioSeguro);
+            if (puerta != null) agregarObjetoInteractivo(puerta);
+        }
+
+        // Interruptores: 1-2
+        int numInterruptores = 1 + random.nextInt(2);
+        for (int i = 0; i < numInterruptores; i++) {
+            ObjetoInteractivo interruptor = generarObjetoEnPosicionValida(TipoObjeto.INTERRUPTOR, cx, cy, radioSeguro);
+            if (interruptor != null) agregarObjetoInteractivo(interruptor);
+        }
+
+        System.out.println("Objetos interactivos generados: " + objetosInteractivos.size() + " (cofres, puertas, interruptores)");
+    }
+
+    private enum TipoObjeto { COFRE, PUERTA, INTERRUPTOR }
+
+    private ObjetoInteractivo generarObjetoEnPosicionValida(TipoObjeto tipoObj, int cx, int cy, int radioSeguro) {
+        int intentos = 0;
+        while (intentos < 50) {
+            int tx = random.nextInt(ancho - 4) + 2;
+            int ty = random.nextInt(alto - 4) + 2;
+            // Evitar área segura central
+            if (Math.abs(tx - cx) < radioSeguro && Math.abs(ty - cy) < radioSeguro) {
+                intentos++;
+                continue;
+            }
+            if (esTransitable(tx, ty)) {
+                double px = tx * LADO_TILE;
+                double py = ty * LADO_TILE;
+                switch (tipoObj) {
+                    case COFRE:
+                        return new Cofre(px, py, Sprite.cofre, 3 + random.nextInt(5), 20 + random.nextInt(30));
+                    case PUERTA:
+                        return new Puerta(px, py, Sprite.puerta, true);
+                    case INTERRUPTOR:
+                        return new Interruptor(px, py, Sprite.interruptor);
+                }
+            }
+            intentos++;
+        }
+        return null;
     }
 
     /**

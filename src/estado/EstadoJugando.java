@@ -5,6 +5,7 @@ import entidades.Jugador;
 import entidades.Enemigo;
 import entidades.EmisorParticulas;
 import entidades.OrbeXP;
+import entidades.ObjetoInteractivo;
 import graficos.Pantalla;
 import graficos.Sprite;
 import graficos.FuenteBitmap;
@@ -79,6 +80,16 @@ public class EstadoJugando extends EstadoJuego {
         // Abrir menú de talentos con tecla L
         if (teclado.estaPresionado(KeyEvent.VK_L)) {
             juego.cambiarEstado(new EstadoTalentos(juego, teclado, pantalla, jugador, this));
+        }
+
+        // Interactuar con objetos cercanos (cofre, puerta, interruptor) con tecla E
+        if (teclado.estaPresionado(KeyEvent.VK_E)) {
+            for (ObjetoInteractivo obj : nivel.getObjetosInteractivos()) {
+                if (!obj.estaInteractuado() && obj.colisiona(jugador)) {
+                    obj.interactuar();
+                    break;
+                }
+            }
         }
 
         // El jugador lee el teclado internamente en su actualizar() (movimiento, ataque, dash, giratorio).
