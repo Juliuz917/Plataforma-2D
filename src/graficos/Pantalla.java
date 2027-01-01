@@ -1,6 +1,7 @@
 package graficos;
 
 import java.awt.*;
+import java.awt.event.*;
 import java.awt.image.*;
 import java.util.*;
 import java.util.List;
@@ -57,6 +58,9 @@ public class Pantalla {
     // Cache de trazos para ondas expansivas (grosor -> BasicStroke)
     private final Map<Integer, BasicStroke> strokeCache = new HashMap<>();
     
+    // Controles táctiles en pantalla (botones mover/atacar/dash/giratorio)
+    private ControlesTactiles controlesTactiles;
+    
     // Compensación de cámara
     private int compensacionX = 0;
     private int compensacionY = 0;
@@ -98,6 +102,10 @@ public class Pantalla {
         for (int i = 0; i < 256; i++) {
             alphaCache[i] = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, i / 255f);
         }
+        
+        // Inicializar controles táctiles
+        controlesTactiles = new ControlesTactiles();
+        controlesTactiles.setTamañoPantalla(ancho, alto);
         
         // Buffer software con Graphics2D
         bufferSoftware = new BufferedImage(ancho, alto, BufferedImage.TYPE_INT_ARGB_PRE);
@@ -1061,5 +1069,77 @@ public class Pantalla {
             g.dispose();
         }
         return ((DataBufferInt) bufferSoftware.getRaster().getDataBuffer()).getData();
+    }
+
+    // ============ CONTROLES TÁCTILES ============
+
+    /**
+     * Configura los listeners de mouse/touch en el Canvas dado.
+     * En Windows, los toques en pantalla táctil se interpretan como eventos de mouse,
+     * así que mousePressed/mouseReleased funcionan para ambos.
+     * Las coordenadas se ajustan considerando el escalado del buffer vs ventana.
+     */
+    public void configurarInput(Canvas canvas) {
+        MouseAdapter mouse = new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                int x = e.getX();
+                int y = e.getY();
+                // Ajustar coordenadas si el canvas está escalado
+                int sx = escalarX(x);
+                int sy = escalarY(y);
+                controlesTactiles.procesarToque(sx, sy, true);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                int x = e.getX();
+                int y = e.getY();
+                int sx = escalarX(x);
+                int sy = escalarY(y);
+                controlesTactiles.procesarToque(sx, sy, false);
+            }
+
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                // No-op: usamos pressed/released para edge detection
+            }
+        };
+        canvas.addMouseListener(mouse);
+        canvas.addMouseMotionListener(new MouseMotionAdapter() {
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                int sx = escalarX(e.getX());
+                int sy = escalarY(e.getY());
+                controlesTactiles.procesarToque(sx, sy, true);
+            }
+        });
+    }
+
+    private int escalarX(int x) {
+        if (ancho <= 0) return x;
+        return Math.max(0, Math.min(ancho - 1, (int) ((double) x * ancho / Math.max(1, pantallaAnchoReal))));
+    }
+
+    private int escalarY(int y) {
+        if (alto <= 0) return y;
+        return Math.max(0, Math.min(alto - 1, (int) ((double) y * alto / Math.max(1, pantallaAltoReal))));
+    }
+
+    /** Devuelve los controles táctiles para consultar acciones desde el juego. */
+    public ControlesTactiles obtenerControlesTactiles() {
+        return controlesTactiles;
+    }
+
+    // Tamaño real de la ventana (puede diferir del buffer si hay escalado)
+    private int pantallaAnchoReal = 816;
+    private int pantallaAltoReal = 639;
+
+    public void setTamañoVentanaReal(int ancho, int alto) {
+        this.pantallaAnchoReal = ancho;
+        this.pantallaAltoReal = alto;
+        if (controlesTactiles != null) {
+            controlesTactiles.setTamañoPantalla(ancho, alto);
+        }
     }
 }

@@ -24,6 +24,12 @@ public class Jugador extends Entidad {
     private int experiencia = 0;
     private int expParaSiguienteNivel = 50;
 
+    // Entrada táctil (sobrescribe/complementa al teclado)
+    private double movTactilX = 0, movTactilY = 0;
+    private boolean ataqueTactilMantenido = false;
+    private boolean dashTactilAhora = false;
+    private boolean giratorioTactilAhora = false;
+
     // Combate
     private int tickAtaque = 0;
     private final int COOLDOWN_ATAQUE = 20; // frames a 60 FPS = ~0.33s
@@ -143,8 +149,21 @@ public class Jugador extends Entidad {
             moviendose = true;
         }
 
-        // Dash con Shift (si está disponible y no en cooldown)
-        if (teclado.shiftPresionado && tickDash == 0 && (dx != 0 || dy != 0)) {
+        // Movimiento táctil (botones en pantalla)
+        if (movTactilX != 0 || movTactilY != 0) {
+            dx += movTactilX * velEfectiva;
+            dy += movTactilY * velEfectiva;
+            if (movTactilY < 0) direccion = 3;
+            if (movTactilY > 0) direccion = 0;
+            if (movTactilX < 0) direccion = 1;
+            if (movTactilX > 0) direccion = 2;
+            moviendose = true;
+        }
+
+        // Dash con Shift (si está disponible y no en cooldown) o botón táctil DASH
+        boolean dashTeclado = teclado.shiftPresionado && tickDash == 0 && (dx != 0 || dy != 0);
+        boolean dashTactil = dashTactilAhora && tickDash == 0 && (dx != 0 || dy != 0);
+        if (dashTeclado || dashTactil) {
             dashActivo = true;
             squash = 1f;
             squashDir = 1;
@@ -188,8 +207,9 @@ public class Jugador extends Entidad {
             }
         }
 
-        // Iniciar ataque con J o Z (mantener presionado para cargar)
-        if (teclado.ataque && tickAtaque == 0) {
+        // Iniciar ataque con J o Z (mantener presionado para cargar) o botón táctil ATACAR
+        boolean ataqueMantenido = teclado.ataque || ataqueTactilMantenido;
+        if (ataqueMantenido && tickAtaque == 0) {
             ataqueCargado = false;
             tickCarga++;
             if (tickCarga >= TICKS_CARGA_MAX) {
@@ -197,14 +217,14 @@ public class Jugador extends Entidad {
                 tickCarga = 0;
                 iniciarAtaque(true); // Ataque cargado
             }
-        } else if (!teclado.ataque && tickCarga > 0 && tickCarga < TICKS_CARGA_MAX) {
+        } else if (!ataqueMantenido && tickCarga > 0 && tickCarga < TICKS_CARGA_MAX) {
             // Soltar antes de completar la carga = ataque normal
             tickCarga = 0;
             iniciarAtaque(false);
         }
 
-        // Ataque giratorio con X (área circular, daño a todos los alrededores)
-        if (teclado.ataqueGiratorioPresionado && tickAtaque == 0 && tickAtaqueGiratorio == 0) {
+        // Ataque giratorio con X (área circular, daño a todos los alrededores) o botón táctil GIRATORIO
+        if ((teclado.ataqueGiratorioPresionado || giratorioTactilAhora) && tickAtaque == 0 && tickAtaqueGiratorio == 0) {
             iniciarAtaqueGiratorio();
         }
 
@@ -254,6 +274,12 @@ public class Jugador extends Entidad {
         }
 
         actualizarSprite();
+
+        // Limpiar flags táctiles edge (siguiente frame vuelven a false)
+        dashTactilAhora = false;
+        giratorioTactilAhora = false;
+        movTactilX = 0;
+        movTactilY = 0;
     }
 
     private void iniciarAtaque(boolean cargado) {
@@ -908,5 +934,29 @@ public class Jugador extends Entidad {
                 ));
             }
         }
+    }
+
+    // ============ SETTERS PARA CONTROL TÁCTIL ============
+    // Llamados desde EstadoJugando cada frame basado en ControlesTactiles
+
+    /** Establece dirección de movimiento táctil (-1, 0 o 1 para cada eje). */
+    public void setMovimientoTactil(double dx, double dy) {
+        this.movTactilX = dx;
+        this.movTactilY = dy;
+    }
+
+    /** Establece si el botón de ataque táctil está mantenido (para carga). */
+    public void setAtaqueTactil(boolean mantenido) {
+        this.ataqueTactilMantenido = mantenido;
+    }
+
+    /** Marca que el botón de dash táctil se presionó este frame (edge). */
+    public void setDashTactil(boolean ahora) {
+        this.dashTactilAhora = ahora;
+    }
+
+    /** Marca que el botón de ataque giratorio táctil se presionó este frame (edge). */
+    public void setGiratorioTactil(boolean ahora) {
+        this.giratorioTactilAhora = ahora;
     }
 }

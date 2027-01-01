@@ -170,6 +170,22 @@ public final class RenderState {
     
     public List<CirculoSnapshot> circulos = new ArrayList<>();
     
+    // === Métodos de conveniencia para UI (botones táctiles, etc.) ===
+    
+    /** Añade un rectángulo UI (fondo + borde) al estado de render. */
+    public void uiRect(int x, int y, int w, int h, int colorFondo, int colorBorde, int grosorBorde) {
+        ui.add(new UISnapshot.Builder()
+            .rect(x, y, w, h, colorFondo, colorBorde)
+            .build());
+    }
+    
+    /** Añade texto UI al estado de render. */
+    public void uiTexto(String texto, int x, int y, int color, float escala, boolean centrado) {
+        ui.add(new UISnapshot.Builder()
+            .texto(texto, x, y, color, escala, centrado)
+            .build());
+    }
+    
     // --- Contadores para debug ---
     public int aps = 0;
     public int fps = 0;
