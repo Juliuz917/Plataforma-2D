@@ -6,6 +6,7 @@ import graficos.EstiloUI;
 import graficos.RenderState;
 import control.Teclado;
 import audio.AudioManager;
+import progresion.ProgresionSistema;
 
 public class EstadoGameOver extends EstadoJuego {
     private int opcionSeleccionada = 0;
@@ -103,7 +104,7 @@ public class EstadoGameOver extends EstadoJuego {
 
         // Panel de resumen + opciones
         int panelW = 420;
-        int panelH = 330;
+        int panelH = 360;
         int panelX = (w - panelW) / 2;
         int panelY = 132 + desliz;
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, 0xFF7A2028);
@@ -119,14 +120,20 @@ public class EstadoGameOver extends EstadoJuego {
         EstiloUI.textoDerecha(rs, String.valueOf(nivelJugador), panelX + panelW - 30, statY + 20, EstiloUI.ACENTO, 1);
         EstiloUI.textoSombra(rs, "MONEDAS", panelX + 30, statY + 40, EstiloUI.TEXTO_SUAVE, 1);
         EstiloUI.textoDerecha(rs, String.valueOf(monedasObtenidas), panelX + panelW - 30, statY + 40, EstiloUI.ORO, 1);
+        EstiloUI.textoSombra(rs, "ENEMIGOS ELIMINADOS", panelX + 30, statY + 60, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.textoDerecha(rs, String.valueOf(ProgresionSistema.getEnemigosEliminadosTotal()), panelX + panelW - 30, statY + 60, EstiloUI.ACENTO, 1);
+        EstiloUI.textoSombra(rs, "JEFES DERROTADOS", panelX + 30, statY + 80, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.textoDerecha(rs, String.valueOf(ProgresionSistema.getJefesEliminadosTotal()), panelX + panelW - 30, statY + 80, EstiloUI.ORO, 1);
+        EstiloUI.textoSombra(rs, "GOLPES CRÍTICOS", panelX + 30, statY + 100, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.textoDerecha(rs, String.valueOf(ProgresionSistema.getCriticosTotales()), panelX + panelW - 30, statY + 100, EstiloUI.ACENTO, 1);
 
-        EstiloUI.separador(rs, panelX + 24, panelY + 118, panelW - 48, 0xFF3E2028);
+        EstiloUI.separador(rs, panelX + 24, panelY + 160, panelW - 48, 0xFF3E2028);
 
         // Opciones (con "pop" del botón seleccionado)
         int popSeleccion = Math.round((1f - EstiloUI.easeOutCubic(Math.min(1f, tickSeleccion / 8f))) * 4f);
         for (int i = 0; i < opciones.length; i++) {
             boolean seleccionado = (i == opcionSeleccionada);
-            int y = panelY + 140 + i * 44 - (seleccionado ? popSeleccion : 0);
+            int y = panelY + 175 + i * 44 - (seleccionado ? popSeleccion : 0);
             String texto = (seleccionado ? ">> " : "   ") + opciones[i].toUpperCase() + (seleccionado ? " <<" : "   ");
             EstiloUI.boton(rs, texto, w / 2, y, panelW - 70, 2, seleccionado, 0xFFFF5566, pulso);
         }

@@ -8,6 +8,7 @@ import graficos.Sprite;
 import niveles.Nivel;
 import audio.AudioManager;
 import Juego.Juego;
+import progresion.ProgresionSistema;
 import java.awt.image.BufferedImage;
 
 public class Enemigo extends Entidad {
@@ -39,6 +40,9 @@ public class Enemigo extends Entidad {
         EXPLOSIVO(50, 6, 30, 1.0, 0xAA0000, false),     // Explosivo, explota al morir dañando alrededor
         ESPECTRO(35, 12, 40, 1.5, 0xAA00AA, false),     // Espectro, atraviesa paredes, translúcido
         SILVANO(40, 9, 35, 1.1, 0x4CAF50, false),       // Silvano, se cura en césped
+        BERSERKER(50, 15, 45, 1.8, 0x8B0000, false),     // Berserker, rápido y alto daño
+        INVOCADOR(35, 8, 40, 0.9, 0x4B0082, false),      // Invocador, invoca séquitos de slimes
+        TANQUE_PESADO(120, 8, 50, 0.5, 0x444444, false), // Tanque pesado, mucha vida, lento
         JEFE(300, 25, 200, 1.2, 0xAA00AA, true);       // Jefe final con múltiples fases
 
         public final int vida;
@@ -65,6 +69,7 @@ public class Enemigo extends Entidad {
     private int faseVidaUmbral2 = 0; // Umbral de vida para fase 3 (30%)
     private int tickDisparoFase2 = 0; // Cooldown de disparo en fase 2 del jefe
     private int tickInvocarSiguientes = 0; // Cooldown para invocar séquitos en fase 3
+    private int tickInvocar = 0; // Cooldown de invocación para INVOCADOR
     private boolean puedeAtravesarParedes = false; // ESPECTRO puede atravesar paredes
     private boolean seCuraEnCesped = false; // SILVANO se cura en césped
     private int tickCuracion = 0; // Cooldown de curación para SILVANO
@@ -153,8 +158,8 @@ public class Enemigo extends Entidad {
             tickIAFrecuencia = 3;
         }
 
-        // Si hay knockback activo, priorizarlo sobre la IA
-        if (tickKnockback > 0) {
+        // Si hay knockback activo, priorizarlo sobre la IA (excepto TANQUE_PESADO que gestiona su propio knockback)
+        if (tickKnockback > 0 && tipo != TipoEnemigo.TANQUE_PESADO) {
             tickKnockback--;
             x += knockbackX;
             y += knockbackY;
@@ -201,6 +206,33 @@ public class Enemigo extends Entidad {
                     vida = Math.min(vidaMaxima, vida + 1);
                 }
             }
+        }
+
+        // BERSERKER: velocidad de ataque más rápida (cooldown reducido) y dash ocasional
+        if (tipo == TipoEnemigo.BERSERKER && tickAtaque % 20 == 0 && tickKnockback == 0) {
+            // Cada 20 ticks hace un pequeño impulso hacia el jugador (dash corto)
+            double dx = objetivo.getX() - x;
+            double dy = objetivo.getY() - y;
+            double dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > 0 && dist < 120) {
+                knockbackX = (dx / dist) * 4.0;
+                knockbackY = (dy / dist) * 4.0;
+                tickKnockback = 6;
+            }
+        }
+
+        // INVOCADOR: invoca 1-2 slimes verdes alrededor cada ~4 segundos
+        if (tipo == TipoEnemigo.INVOCADOR && tickInvocar >= 240 && nivelRef != null
+                && nivelRef.getEnemigos().size() < nivelRef.getEnemigosMaximosOleada()) {
+            tickInvocar = 0;
+            invocarSecuacesInvocador();
+        }
+        if (tipo == TipoEnemigo.INVOCADOR) tickInvocar++;
+
+        // TANQUE_PESADO: resiste más el knockback (duración menor)
+        if (tipo == TipoEnemigo.TANQUE_PESADO && tickKnockback > 0) {
+            tickKnockback--;
+            if (tickKnockback == 0) { knockbackX = 0; knockbackY = 0; }
         }
 
         // Daño al jugador por contacto (con cooldown)
@@ -323,6 +355,31 @@ public class Enemigo extends Entidad {
         }
     }
 
+    private void invocarSecuacesInvocador() {
+        if (nivelRef == null) return;
+        // Invocar 1 slime verde alrededor del invocador
+        double angulo = Math.random() * Math.PI * 2;
+        double dist = 50 + Math.random() * 30;
+        double sx = x + Math.cos(angulo) * dist;
+        double sy = y + Math.sin(angulo) * dist;
+        Enemigo secuaz = new Enemigo(
+            sx, sy, Sprite.enemigo, TipoEnemigo.SLIME_VERDE, objetivo, nivelRef
+        );
+        if (emisorParticulas != null) {
+            secuaz.setEmisorParticulas(emisorParticulas);
+        }
+        nivelRef.agregarEnemigoSecuaz(secuaz);
+        // Onda de invocación
+        double icx = x + ancho / 2.0;
+        double icy = y + alto / 2.0;
+        OndasImpacto.ondaImpacto(icx, icy, false);
+        if (emisorParticulas != null) {
+            emisorParticulas.emitirOndaParticulas((float) icx, (float) icy, 12);
+        }
+        Pantalla pantalla = Juego.getPantalla();
+        if (pantalla != null) pantalla.activarShake(6, 4f);
+    }
+
     public void recibirDanio(int cantidad) {
         // Sobrecarga sin dirección: knockback neutral (hacia arriba)
         recibirDanio(cantidad, 0, -1);
@@ -375,6 +432,9 @@ public class Enemigo extends Entidad {
             // Hit-stop al derrotar: más largo para jefes, da peso al golpe final
             Juego.solicitarHitStop(esJefe ? 8 : 3);
             Juego.getAudio().reproducir(esJefe ? AudioManager.SFX_JEFE : AudioManager.SFX_GOLPE);
+            if (esJefe) {
+                ProgresionSistema.sumarJefeEliminado();
+            }
             // Generar partículas de muerte (más para jefe)
             int particulasMuerte = esJefe ? 25 : 12;
             if (emisorParticulas != null) {

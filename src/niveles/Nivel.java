@@ -507,6 +507,9 @@ public class Nivel {
             case SLIME_GRIS: spriteEnemigo = Sprite.enemigoTanque; break;
             case JEFE: spriteEnemigo = Sprite.jefe; break;
             case SLIME_DORADO: spriteEnemigo = Sprite.enemigoDorado; break;
+            case BERSERKER: spriteEnemigo = Sprite.enemigoBerserker; break;
+            case INVOCADOR: spriteEnemigo = Sprite.enemigoInvocador; break;
+            case TANQUE_PESADO: spriteEnemigo = Sprite.enemigoTanquePesado; break;
             case ARQUERO: spriteEnemigo = Sprite.enemigoRapido; break; // Usar sprite de rápido para arquero por ahora
             case SLIME_VERDE: default: spriteEnemigo = Sprite.enemigo; break;
         }
@@ -525,16 +528,19 @@ public class Nivel {
     private Enemigo.TipoEnemigo elegirTipoEnemigoOleada() {
         double tirada = random.nextDouble();
         if (oleadaActual >= 10) {
-            if (tirada < 0.08) return Enemigo.TipoEnemigo.VENENOSO;
-            if (tirada < 0.16) return Enemigo.TipoEnemigo.EXPLOSIVO;
-            if (tirada < 0.24) return Enemigo.TipoEnemigo.ESPECTRO;
-            if (tirada < 0.32) return Enemigo.TipoEnemigo.SILVANO;
-            if (tirada < 0.37) return Enemigo.TipoEnemigo.SLIME_DORADO;
-            if (tirada < 0.45) return Enemigo.TipoEnemigo.SLIME_GRIS;
-            if (tirada < 0.55) return Enemigo.TipoEnemigo.ARQUERO;
-            if (tirada < 0.65) return Enemigo.TipoEnemigo.SLIME_NEGRO;
-            if (tirada < 0.75) return Enemigo.TipoEnemigo.SLIME_AZUL;
-            if (tirada < 0.90) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            if (tirada < 0.06) return Enemigo.TipoEnemigo.VENENOSO;
+            if (tirada < 0.12) return Enemigo.TipoEnemigo.EXPLOSIVO;
+            if (tirada < 0.18) return Enemigo.TipoEnemigo.ESPECTRO;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.SILVANO;
+            if (tirada < 0.29) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.34) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.39) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.44) return Enemigo.TipoEnemigo.BERSERKER;
+            if (tirada < 0.49) return Enemigo.TipoEnemigo.INVOCADOR;
+            if (tirada < 0.54) return Enemigo.TipoEnemigo.TANQUE_PESADO;
+            if (tirada < 0.64) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.74) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.88) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
         }
         if (oleadaActual >= 8) {

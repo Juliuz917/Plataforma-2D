@@ -25,10 +25,12 @@ public class ProgresionSistema {
     private static final String KEY_MONEDAS_GANADAS_TOTAL = "monedasGanadasTotal";
     private static final String KEY_XP_GANADA_TOTAL = "xpGanadaTotal";
     private static final String KEY_CRITICOS_TOTAL = "criticosTotales";
+    private static final String KEY_JEFES_ELIMINADOS_TOTAL = "jefesEliminadosTotal";
 
     // Talentos permanentes (índice = nivel del talento, 0 = no desbloqueado)
     // 0: Regeneración de vida, 1: Crítico mejorado, 2: Dash mejorado, 3: Aura de oro, 4: Resistencia elemental
-    private static int[] talentos = new int[5];
+    // 5: Reflejos Felinos, 6: Golpe Demoledor, 7: Vida Extra
+    private static int[] talentos = new int[8];
 
     // Logros desbloqueados (bitmask)
     private static int logrosDesbloqueados = 0;
@@ -46,6 +48,7 @@ public class ProgresionSistema {
     private static long monedasGanadasTotal = 0;
     private static long xpGanadaTotal = 0;
     private static long criticosTotales = 0;
+    private static long jefesEliminadosTotal = 0;
     // Daño recibido durante la oleada actual (para misión "Sin Rasguños" y logro "Invencible")
     private static boolean recibioDanoEnOleada = false;
 
@@ -55,7 +58,10 @@ public class ProgresionSistema {
         "Ojo Crítico",             // +5% prob crítico, +0.25x mult (máx 5)
         "Maestro del Dash",        // -0.2s cooldown, +0.5x distancia (máx 5)
         "Aura de la Riqueza",      // +10% monedas, +5% orbes XP (máx 5)
-        "Piel Endurecida"          // -5% daño recibido, +1 armadura (máx 5)
+        "Piel Endurecida",         // -5% daño recibido, +1 armadura (máx 5)
+        "Reflejos Felinos",        // +5% velocidad de movimiento (máx 5)
+        "Golpe Demoledor",         // +10% daño de ataque (máx 5)
+        "Vida Extra"               // +20 vida máxima (máx 5)
     };
 
     public static final String[] DESC_TALENTOS = {
@@ -63,10 +69,13 @@ public class ProgresionSistema {
         "Aumentas probabilidad y daño de golpes críticos.",
         "Reduces cooldown y aumentas distancia del dash.",
         "Ganas más monedas y orbes de experiencia de los enemigos.",
-        "Reduces daño recibido y ganas armadura base."
+        "Reduces daño recibido y ganas armadura base.",
+        "Te mueves más rápido en combate y fuera de él.",
+        "Aumentas el daño de todos tus ataques.",
+        "Aumenta tu vida máxima permanente."
     };
 
-    public static final int[] COSTES_TALENTOS_BASE = { 10, 15, 15, 20, 25 };
+    public static final int[] COSTES_TALENTOS_BASE = { 10, 15, 15, 20, 25, 15, 20, 25 };
     public static final int MAX_NIVEL_TALENTO = 5;
 
     // Definición de logros
@@ -83,7 +92,10 @@ public class ProgresionSistema {
         GOLPE_CRITICO(9, "Golpe Crítico", "Realiza 10 golpes críticos", 10),
         ASESINO_SILENCIOSO(10, "Asesino Silencioso", "Realiza 100 golpes críticos", 100),
         TANK(11, "Tanque", "Recibe 1000 de daño en total", 1000),
-        INVENCIBLE(12, "Invencible", "Completa la oleada 5 sin recibir daño", 5);
+        INVENCIBLE(12, "Invencible", "Completa la oleada 5 sin recibir daño", 5),
+        MATAR_JEFE(13, "Jefe Caído", "Derrota a tu primer jefe", 1),
+        MATAR_10_JEFES(14, "Cazador de Jefes", "Derrota 10 jefes", 10),
+        SIN_RAYO_25(15, "Inmortal", "Completa la oleada 25 sin recibir daño", 25);
 
         public final int bit;
         public final String nombre;
@@ -230,7 +242,21 @@ public class ProgresionSistema {
         if (monedasGanadasTotal >= Logro.RECOLECTOR.objetivo) Logro.desbloquear(Logro.RECOLECTOR);
         if (monedasGanadasTotal >= Logro.MILLONARIO.objetivo) Logro.desbloquear(Logro.MILLONARIO);
 
+        // Jefes
+        if (jefesEliminadosTotal >= Logro.MATAR_JEFE.objetivo) Logro.desbloquear(Logro.MATAR_JEFE);
+        if (jefesEliminadosTotal >= Logro.MATAR_10_JEFES.objetivo) Logro.desbloquear(Logro.MATAR_10_JEFES);
+
+        // Sobrevivencia sin daño
+        if (oleadaMaxima >= Logro.SIN_RAYO_25.objetivo) {
+            // SIN_RAYO_25 se verifica específicamente en alCompletarOleada (requiere oleada 25 sin daño)
+        }
+
         guardar();
+    }
+
+    public static void sumarJefeEliminado() {
+        jefesEliminadosTotal++;
+        verificarLogros();
     }
 
     public static void sumarEnemigoEliminado() {
@@ -275,6 +301,9 @@ public class ProgresionSistema {
     }
 
     public static long getCriticosTotales() { return criticosTotales; }
+    public static long getJefesEliminadosTotal() { return jefesEliminadosTotal; }
+    public static long getEnemigosEliminadosTotal() { return enemigosEliminadosTotal; }
+    public static long getDañoInfligidoTotal() { return dañoInfligidoTotal; }
 
     /** Registra daño recibido por el jugador en la oleada actual. */
     public static void registrarDanoRecibidoEnOleada(int cantidad) {
@@ -300,6 +329,9 @@ public class ProgresionSistema {
             progresarMision(2, 1); // Tipo 2 = sin recibir daño
             if (oleada >= Logro.INVENCIBLE.objetivo) {
                 Logro.desbloquear(Logro.INVENCIBLE);
+            }
+            if (oleada >= Logro.SIN_RAYO_25.objetivo) {
+                Logro.desbloquear(Logro.SIN_RAYO_25);
             }
         }
         recibioDanoEnOleada = false;
@@ -353,6 +385,18 @@ public class ProgresionSistema {
             double reduccionDaño = talentos[4] * 0.05; // -5% por nivel
             int armadura = talentos[4]; // +1 armadura por nivel
             jugador.setResistencia(reduccionDaño, armadura);
+        }
+        // Talento 5: Reflejos Felinos - velocidad de movimiento
+        if (talentos[5] > 0) {
+            jugador.setBonusVelocidad(talentos[5] * 0.1); // +0.1 por nivel (10% al nivel 5)
+        }
+        // Talento 6: Golpe Demoledor - daño de ataque
+        if (talentos[6] > 0) {
+            jugador.setBonoDaño(talentos[6] * 2); // +2 daño por nivel (10 al nivel 5)
+        }
+        // Talento 7: Vida Extra - vida máxima
+        if (talentos[7] > 0) {
+            jugador.setVidaExtra(talentos[7] * 20); // +20 vida por nivel (100 al nivel 5)
         }
     }
 
@@ -412,6 +456,7 @@ public class ProgresionSistema {
         props.setProperty(KEY_MONEDAS_GANADAS_TOTAL, String.valueOf(monedasGanadasTotal));
         props.setProperty(KEY_XP_GANADA_TOTAL, String.valueOf(xpGanadaTotal));
         props.setProperty(KEY_CRITICOS_TOTAL, String.valueOf(criticosTotales));
+        props.setProperty(KEY_JEFES_ELIMINADOS_TOTAL, String.valueOf(jefesEliminadosTotal));
 
         File destino = new File(ARCHIVO);
         File temporal = new File(ARCHIVO + ".tmp");
@@ -449,7 +494,7 @@ public class ProgresionSistema {
         }
         try {
             // Talentos
-            String talentosStr = props.getProperty(KEY_TALENTOS, "0,0,0,0,0");
+            String talentosStr = props.getProperty(KEY_TALENTOS, "0,0,0,0,0,0,0,0");
             String[] partes = talentosStr.split(",");
             for (int i = 0; i < Math.min(partes.length, talentos.length); i++) {
                 talentos[i] = Math.max(0, Math.min(MAX_NIVEL_TALENTO, Integer.parseInt(partes[i])));
@@ -465,6 +510,7 @@ public class ProgresionSistema {
             monedasGanadasTotal = Long.parseLong(props.getProperty(KEY_MONEDAS_GANADAS_TOTAL, "0"));
             xpGanadaTotal = Long.parseLong(props.getProperty(KEY_XP_GANADA_TOTAL, "0"));
             criticosTotales = Long.parseLong(props.getProperty(KEY_CRITICOS_TOTAL, "0"));
+            jefesEliminadosTotal = Long.parseLong(props.getProperty(KEY_JEFES_ELIMINADOS_TOTAL, "0"));
             System.out.println("Progresión cargada: talentos=" + Arrays.toString(talentos) + ", oleadaMax=" + oleadaMaxima);
         } catch (NumberFormatException e) {
             System.err.println("Archivo de progresión corrupto: " + e.getMessage());
@@ -484,6 +530,7 @@ public class ProgresionSistema {
         monedasGanadasTotal = 0;
         xpGanadaTotal = 0;
         criticosTotales = 0;
+        jefesEliminadosTotal = 0;
         recibioDanoEnOleada = false;
         guardar();
     }

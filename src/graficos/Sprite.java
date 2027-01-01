@@ -75,6 +75,9 @@ public final class Sprite {
     public static Sprite enemigoExplosivo; // Slime explosivo (explota al morir)
     public static Sprite enemigoEspectro;  // Espectro (atraviesa paredes)
     public static Sprite enemigoSilvano;   // Silvano (se cura en césped)
+    public static Sprite enemigoBerserker; // Berserker (rápido, alto daño)
+    public static Sprite enemigoInvocador; // Invocador (invoca séquitos)
+    public static Sprite enemigoTanquePesado; // Tanque pesado (mucha vida, lento)
     public static Sprite corazon;
     public static Sprite moneda;
     public static Sprite xpOrb;
@@ -141,6 +144,9 @@ public final class Sprite {
         enemigoExplosivo = crearEnemigoExplosivo(32, 0xAA0000); // Slime explosivo rojo
         enemigoEspectro = crearEnemigoEspectro(32, 0xAA00AA); // Espectro púrpura
         enemigoSilvano = crearEnemigoSilvano(32, 0x4CAF50); // Silvano verde bosque
+        enemigoBerserker = crearEnemigoBerserker(32, 0x8B0000); // Berserker rojo oscuro, rápido y peligroso
+        enemigoInvocador = crearEnemigoInvocador(32, 0x4B0082); // Invocador índigo, invoca séquitos
+        enemigoTanquePesado = crearEnemigoTanquePesado(32, 0x444444); // Tanque pesado gris, mucha vida lento
         flechaProyectil = crearFlechaProyectil(8, 0xFF5500); // Flecha naranja para arquero
         proyectilJefe = crearParticula(8, 0x00DFFF); // Orbe cyan compacto, acorde con su hitbox
         corazon = crearCorazon(32);
@@ -2082,6 +2088,163 @@ public final class Sprite {
         s.pixeles[(cx+3) + (cy-3)*lado] = 0xFFD4E157;
         s.pixeles[(cx-2) + (cy-3)*lado] = 0xFF000000;
         s.pixeles[(cx+4) + (cy-3)*lado] = 0xFF000000;
+        return s;
+    }
+
+    // === NUEVOS ENEMIGOS ===
+
+    private static Sprite crearEnemigoBerserker(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 13;
+
+        // Cuerpo rojo oscuro (berserker, más angular y agresivo)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 60);
+                        int bg = Math.max(0, cg - 60);
+                        int bb = Math.max(0, cb - 60);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Cuernos afilados (puntos negros)
+        for (int y = cy - 12; y <= cy - 6; y++) {
+            for (int x = cx - 4; x <= cx + 4; x++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    float d = (float) Math.sqrt((x-cx)*(x-cx) + (y-cy+9)*(y-cy+9));
+                    if (d <= 3 && Math.abs(x-cx) >= 2) {
+                        s.pixeles[x + y * lado] = 0xFF221111;
+                    }
+                }
+            }
+        }
+        // Ojos rojos brillantes (pupila estrecha)
+        s.pixeles[(cx-4) + (cy-2)*lado] = 0xFFFF4444;
+        s.pixeles[(cx+4) + (cy-2)*lado] = 0xFFFF4444;
+        s.pixeles[(cx-3) + (cy-2)*lado] = 0xFF000000;
+        s.pixeles[(cx+5) + (cy-2)*lado] = 0xFF000000;
+        // Boca abierta (dientes)
+        for (int x = cx - 2; x <= cx + 2; x++) {
+            if (x >= 0 && x < lado) s.pixeles[x + (cy+4)*lado] = 0xFFFFFFFF;
+        }
+        return s;
+    }
+
+    private static Sprite crearEnemigoInvocador(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 11;
+
+        // Cuerpo índigo (invocador, más delgado y alargado)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio && Math.abs(x) < radio - 2) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 40);
+                        int bg = Math.max(0, cg - 40);
+                        int bb = Math.max(0, cb - 40);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.15f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Capa / túnica púrpura más oscura en la parte inferior
+        for (int y = cy + 2; y <= cy + radio; y++) {
+            for (int x = cx - 5; x <= cx + 5; x++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    s.pixeles[x + y * lado] = 0xFF331155;
+                }
+            }
+        }
+        // Ojos brillantes blancos (invocador místico)
+        s.pixeles[(cx-3) + (cy-3)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx+3) + (cy-3)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx-2) + (cy-3)*lado] = 0xFF000000;
+        s.pixeles[(cx+4) + (cy-3)*lado] = 0xFF000000;
+        // Marca mística en la frente
+        s.pixeles[cx + (cy-6)*lado] = 0xFFFFD700;
+        return s;
+    }
+
+    private static Sprite crearEnemigoTanquePesado(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 14;
+
+        // Cuerpo gris oscuro grande y grueso (tanque pesado)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 30);
+                        int bg = Math.max(0, cg - 30);
+                        int bb = Math.max(0, cb - 30);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.05f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Placa de armadura en el centro (línea horizontal más oscura)
+        for (int x = cx - 6; x <= cx + 6; x++) {
+            if (x >= 0 && x < lado) {
+                s.pixeles[x + cy*lado] = 0xFF222222;
+                s.pixeles[x + (cy+1)*lado] = 0xFF222222;
+            }
+        }
+        // Ojos pequeños y fríos (gris claro)
+        s.pixeles[(cx-3) + (cy-3)*lado] = 0xFFCCCCCC;
+        s.pixeles[(cx+3) + (cy-3)*lado] = 0xFFCCCCCC;
+        s.pixeles[(cx-2) + (cy-3)*lado] = 0xFF000000;
+        s.pixeles[(cx+4) + (cy-3)*lado] = 0xFF000000;
+        // Remaches de armadura (puntos pequeños)
+        s.pixeles[(cx-6) + (cy-1)*lado] = 0xFF666666;
+        s.pixeles[(cx+6) + (cy-1)*lado] = 0xFF666666;
         return s;
     }
 

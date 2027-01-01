@@ -91,6 +91,9 @@ public class Jugador extends Entidad {
     private double bonusDashDist = 0.0;
     private double reduccionDañoTalento = 0.0;
     private int armaduraTalento = 0;
+    private double bonusVelocidad = 0.0;   // Talento 5: Reflejos Felinos
+    private int bonoDaño = 0;              // Talento 6: Golpe Demoledor
+    private int vidaExtra = 0;             // Talento 7: Vida Extra
 
     public Jugador(double x, double y, Sprite sprite, Teclado teclado) {
         super(x, y, sprite);
@@ -116,25 +119,26 @@ public class Jugador extends Entidad {
             if (squash < 0f) squash = 0f;
         }
         double dx = 0, dy = 0;
+        double velEfectiva = velocidad + bonusVelocidad;
 
         // --- Movimiento ---
         if (teclado.arriba) {
-            dy = -velocidad;
+            dy = -velEfectiva;
             direccion = 3;
             moviendose = true;
         }
         if (teclado.abajo) {
-            dy = velocidad;
+            dy = velEfectiva;
             direccion = 0;
             moviendose = true;
         }
         if (teclado.izquierda) {
-            dx = -velocidad;
+            dx = -velEfectiva;
             direccion = 1;
             moviendose = true;
         }
         if (teclado.derecha) {
-            dx = velocidad;
+            dx = velEfectiva;
             direccion = 2;
             moviendose = true;
         }
@@ -344,7 +348,7 @@ public class Jugador extends Entidad {
 
                 if (dist < RANGO_ATAQUE_GIRATORIO) {
                     boolean esCritico = Math.random() < getProbabilidadCritico();
-                    int danio = esCritico ? DAÑO_ATAQUE_GIRATORIO * getMultiplicadorCritico() : DAÑO_ATAQUE_GIRATORIO;
+                    int danio = esCritico ? DAÑO_ATAQUE_GIRATORIO * getMultiplicadorCritico() : DAÑO_ATAQUE_GIRATORIO + bonoDaño;
 
                     // Knockback radial desde el jugador, aplicado en la misma llamada que el daño.
                     double kx = ex - cx;
@@ -412,7 +416,7 @@ public class Jugador extends Entidad {
         double offsetX = 0, offsetY = 0;
 
         int rango = ataqueCargado ? RANGO_ATAQUE + 20 : RANGO_ATAQUE;
-        int danio = ataqueCargado ? ataque * 2 : ataque;
+        int danio = ataqueCargado ? ataque * 2 : ataque + bonoDaño;
         // Aplicar multiplicador de daño por power-up
         if (tickPowerUpDaño > 0) {
             danio = (int) (danio * 1.5);
@@ -729,6 +733,24 @@ public class Jugador extends Entidad {
         this.reduccionDañoTalento = reduccionDaño;
         this.armaduraTalento = armadura;
     }
+
+    public void setBonusVelocidad(double bonus) {
+        this.bonusVelocidad = bonus;
+    }
+
+    public void setBonoDaño(int bono) {
+        this.bonoDaño = bono;
+    }
+
+    public void setVidaExtra(int cantidad) {
+        this.vidaExtra = cantidad;
+        this.vidaMaxima += cantidad;
+        this.vida += cantidad;
+    }
+
+    public double getBonoDaño() { return bonoDaño; }
+    public double getVelocidadEfectiva() { return velocidad + bonusVelocidad; }
+    public int getVidaExtra() { return vidaExtra; }
 
     public double getProbabilidadCritico() { return PROBABILIDAD_CRITICO + bonusCriticoProb; }
     public int getMultiplicadorCritico() { return MULTIPLICADOR_CRITICO + bonusCriticoMult; }
