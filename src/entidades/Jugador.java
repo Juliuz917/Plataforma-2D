@@ -2,6 +2,7 @@ package entidades;
 
 import control.Teclado;
 import graficos.NumerosDanio;
+import graficos.OndasImpacto;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
@@ -356,7 +357,12 @@ public class Jugador extends Entidad {
                         kx = 1; ky = 0;
                     }
                     ((Enemigo) e).recibirDanio(danio, kx, ky, esCritico);
-                    if (esCritico) Juego.solicitarHitStop(4);
+                    if (esCritico) {
+                        Juego.solicitarHitStop(4);
+                        ProgresionSistema.registrarCritico();
+                    }
+                    ProgresionSistema.sumarDañoInfligido(danio);
+                    ProgresionSistema.progresarMision(5, danio);
 
                     System.out.println("¡Giratorio golpeó! Daño: " + danio + (esCritico ? " CRÍTICO!" : ""));
                 }
@@ -446,8 +452,13 @@ public class Jugador extends Entidad {
                     }
                     ((Enemigo) e).recibirDanio(danioFinal, kx, ky, esCritico);
                     // Hit-stop extra en golpes críticos o cargados (impacto "pesado")
-                    if (esCritico) Juego.solicitarHitStop(4);
+                    if (esCritico) {
+                        Juego.solicitarHitStop(4);
+                        ProgresionSistema.registrarCritico();
+                    }
                     if (ataqueCargado) Juego.solicitarHitStop(5);
+                    ProgresionSistema.sumarDañoInfligido(danioFinal);
+                    ProgresionSistema.progresarMision(5, danioFinal);
                     System.out.println("¡Golpe!" + (ataqueCargado ? " CARGADO!" : "") + (esCritico ? " CRÍTICO!" : "") + " Enemigo vida: " + ((Enemigo) e).getVida());
                 }
             }
@@ -485,6 +496,11 @@ public class Jugador extends Entidad {
         vida -= dañoFinal;
         if (vida < 0) vida = 0;
         NumerosDanio.agregarJugador(x + ancho / 2.0, y - 2, dañoFinal);
+        OndasImpacto.agregar(x + ancho / 2.0, y + alto / 2.0, 8, 42, 16, 0xFFFF5566, 2);
+        if (emisorParticulas != null) {
+            emisorParticulas.emitirChispas((float)(x + ancho / 2.0), (float)(y + alto / 2.0), 0, 0, 6, false);
+        }
+        ProgresionSistema.registrarDanoRecibidoEnOleada(dañoFinal);
         tickInvencibilidad = DURACION_INVENCIBILIDAD;
 
         // Generar partículas de daño (rojas) usando el pool

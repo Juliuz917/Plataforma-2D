@@ -7,6 +7,7 @@ import estado.EstadoMenu;
 import estado.EstadoOpciones;
 import entidades.Jugador;
 import graficos.NumerosDanio;
+import graficos.OndasImpacto;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.RenderThread;
@@ -56,6 +57,9 @@ public class Juego extends Canvas implements Runnable {
     private static Thread updateThread;
     private static Teclado teclado;
     private static Pantalla pantalla;
+    // Dirección del deslizamiento del crossfade entre estados (-1,0,1)
+    private static int transicionDirX = 0;
+    private static int transicionDirY = 0;
     private static RenderThread renderThread;
     private static AudioManager audio;
 
@@ -223,6 +227,35 @@ public class Juego extends Canvas implements Runnable {
         fadeTransicion = 0.0f;
         hitStopTicks = 0;
         NumerosDanio.limpiar();
+        OndasImpacto.limpiar();
+        transicionDirX = 0;
+        transicionDirY = 0;
+    }
+
+    /**
+     * Profundidad de navegación para orientar las transiciones: ir hacia una
+     * pantalla más "profunda" desliza el snapshot saliente a la izquierda y
+     * volver hacia atrás lo desliza a la derecha.
+     */
+    private static int profundidadEstado(EstadoJuego estado) {
+        if (estado == null) return 0;
+        if (estado instanceof estado.EstadoMenu || estado instanceof estado.EstadoOpciones) return 0;
+        if (estado instanceof estado.EstadoJugando || estado instanceof estado.EstadoPausa) return 1;
+        if (estado instanceof estado.EstadoTienda || estado instanceof estado.EstadoTalentos) return 2;
+        if (estado instanceof estado.EstadoGameOver) return 3;
+        return 0;
+    }
+
+    private static void calcularDireccionTransicion(EstadoJuego saliente, EstadoJuego entrante) {
+        int dSal = profundidadEstado(saliente);
+        int dEnt = profundidadEstado(entrante);
+        if (dEnt > dSal) {
+            transicionDirX = -1; transicionDirY = 0;
+        } else if (dEnt < dSal) {
+            transicionDirX = 1; transicionDirY = 0;
+        } else {
+            transicionDirX = 0; transicionDirY = 0;
+        }
     }
 
     /**
@@ -356,10 +389,13 @@ public class Juego extends Canvas implements Runnable {
                 if (estadoActual != null) {
                     estadoActual.salir();
                 }
+                EstadoJuego saliente = estadoActual;
                 estadoActual = estadoPendiente;
                 estadoPendiente = null;
                 hitStopTicks = 0;
                 NumerosDanio.limpiar();
+                OndasImpacto.limpiar();
+                calcularDireccionTransicion(saliente, estadoActual);
                 // Capturar el último fotograma del estado saliente para el crossfade
                 pantalla.solicitarSnapshotTransicion();
                 if (estadoActual != null) {
@@ -381,6 +417,7 @@ public class Juego extends Canvas implements Runnable {
             } else {
                 estadoActual.actualizar();
                 NumerosDanio.actualizar();
+                OndasImpacto.actualizar();
             }
         }
 
@@ -403,6 +440,8 @@ public class Juego extends Canvas implements Runnable {
         // alpha decreciente (1 -> 0) en lugar de fundir a negro.
         if (!enTransicion && fadeTransicion > 0.0f) {
             rs.snapshotAlpha = suavizarFade(fadeTransicion);
+            rs.snapshotDirX = transicionDirX;
+            rs.snapshotDirY = transicionDirY;
         }
         
         // Shake desde Pantalla (actualizado en render thread, pero leemos aquí para consistencia)

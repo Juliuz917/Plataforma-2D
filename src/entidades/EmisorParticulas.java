@@ -95,6 +95,44 @@ public class EmisorParticulas {
         }
     }
 
+    /**
+     * Chispas direccionales de impacto: salen en un cono en la dirección del
+     * golpe (dirX, dirY), con algunas partículas despedidas hacia atrás.
+     */
+    public void emitirChispas(float x, float y, double dirX, double dirY, int cantidad, boolean critico) {
+        double base = (dirX == 0 && dirY == 0)
+            ? Math.random() * Math.PI * 2
+            : Math.atan2(dirY, dirX);
+        float multVel = critico ? 1.35f : 1f;
+        for (int i = 0; i < cantidad; i++) {
+            double angulo;
+            if (Math.random() < 0.18) {
+                angulo = base + Math.PI + (Math.random() - 0.5) * 1.0; // rebote hacia atrás
+            } else {
+                angulo = base + (Math.random() - 0.5) * 1.8; // cono frontal ~±52°
+            }
+            float velocidad = (3.5f + (float)(Math.random() * 4.0f)) * multVel;
+            float vx = (float)(Math.cos(angulo) * velocidad);
+            float vy = (float)(Math.sin(angulo) * velocidad);
+            float vida = 8 + (float)(Math.random() * 8);
+            float tamano = 2 + (float)(Math.random() * 3);
+            pool.activar(x, y, vx, vy, vida, tamano);
+        }
+    }
+
+    /** Explosión radial de partículas (cambio de fase de jefe, onda expansiva). */
+    public void emitirOndaParticulas(float x, float y, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            double angulo = (Math.PI * 2.0 * i) / Math.max(1, cantidad) + Math.random() * 0.3;
+            float velocidad = 4.0f + (float)(Math.random() * 5.0f);
+            float vx = (float)(Math.cos(angulo) * velocidad);
+            float vy = (float)(Math.sin(angulo) * velocidad);
+            float vida = 18 + (float)(Math.random() * 12);
+            float tamano = 3 + (float)(Math.random() * 3);
+            pool.activar(x, y, vx, vy, vida, tamano);
+        }
+    }
+
     /** Actualiza todas las partículas activas. */
     public void actualizar() {
         pool.actualizar();

@@ -1,6 +1,7 @@
 package entidades;
 
 import graficos.NumerosDanio;
+import graficos.OndasImpacto;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
@@ -244,6 +245,15 @@ public class Enemigo extends Entidad {
         if (nuevaFase != faseActual) {
             faseActual = nuevaFase;
             System.out.println("=== JEFE FASE " + faseActual + " ===");
+            // Onda expansiva violácea + sacudida de pantalla al cambiar de fase
+            double jcx = x + ancho / 2.0;
+            double jcy = y + alto / 2.0;
+            OndasImpacto.ondaJefe(jcx, jcy);
+            if (emisorParticulas != null) {
+                emisorParticulas.emitirOndaParticulas((float) jcx, (float) jcy, 20);
+            }
+            Pantalla pantalla = Juego.getPantalla();
+            if (pantalla != null) pantalla.activarShake(14, 8f);
             // Aumentar velocidad en fases posteriores (no acumulativo: fase2=1.3x, fase3=1.5x sobre base)
             if (faseActual == 2) {
                 velocidadBase = tipo.velocidad * 1.3;
@@ -334,7 +344,17 @@ public class Enemigo extends Entidad {
     public void recibirDanio(int cantidad, double dirX, double dirY, boolean critico) {
         if (eliminado || cantidad <= 0) return;
         vida -= cantidad;
+        double fx = x + ancho / 2.0;
+        double fy = y + alto / 2.0;
         NumerosDanio.agregar(x + ancho / 2.0, y + 4, cantidad, critico);
+        // Efectos de impacto: anillo expansivo + chispas direccionales en el cono del golpe
+        if (vida > 0) {
+            OndasImpacto.ondaImpacto(fx, fy, critico);
+            if (emisorParticulas != null) {
+                emisorParticulas.emitirChispas((float) fx, (float) fy, dirX, dirY,
+                    critico ? 10 : (esJefe ? 6 : 4), critico);
+            }
+        }
         // Aplicar knockback: el enemigo es empujado en dirección opuesta al ataque
         int fuerzaKnockback = esJefe ? 3 : 6; // Jefe resiste más el knockback
         knockbackX = dirX * fuerzaKnockback;
@@ -343,6 +363,15 @@ public class Enemigo extends Entidad {
 
         if (vida <= 0) {
             eliminado = true;
+            // Onda de muerte (grande y dorada para jefes) + sacudida fuerte
+            OndasImpacto.ondaMuerte(fx, fy, esJefe);
+            if (esJefe) {
+                Pantalla pantallaMuerte = Juego.getPantalla();
+                if (pantallaMuerte != null) pantallaMuerte.activarShake(16, 9f);
+                if (emisorParticulas != null) {
+                    emisorParticulas.emitirOndaParticulas((float) fx, (float) fy, 24);
+                }
+            }
             // Hit-stop al derrotar: más largo para jefes, da peso al golpe final
             Juego.solicitarHitStop(esJefe ? 8 : 3);
             Juego.getAudio().reproducir(esJefe ? AudioManager.SFX_JEFE : AudioManager.SFX_GOLPE);

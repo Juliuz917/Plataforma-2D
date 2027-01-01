@@ -11,6 +11,7 @@ import graficos.FuenteBitmap;
 import graficos.EstiloUI;
 import graficos.RenderState;
 import graficos.NumerosDanio;
+import graficos.OndasImpacto;
 import control.Teclado;
 import niveles.Nivel;
 import audio.AudioManager;
@@ -57,6 +58,8 @@ public class EstadoJugando extends EstadoJuego {
         
         // Inicializar misión si no hay
         ProgresionSistema.obtenerMisionActual();
+        // Nueva partida: el daño recibido en la oleada arranca limpio
+        ProgresionSistema.reiniciarDanoOleada();
     }
 
     @Override
@@ -161,6 +164,9 @@ public class EstadoJugando extends EstadoJuego {
 
         // 3b. Números de daño/curación flotantes (espacio de mundo convertido a pantalla)
         NumerosDanio.construirRenderState(rs, pantalla);
+
+        // 3c. Ondas expansivas de impacto / muerte / fase de jefe
+        OndasImpacto.construirRenderState(rs, pantalla);
 
         // 4. Efectos de pantalla (flash daño)
         if (flashDanio > 0) {

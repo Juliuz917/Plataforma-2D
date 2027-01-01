@@ -14,7 +14,9 @@ import java.util.concurrent.locks.LockSupport;
 public final class RenderThread implements Runnable {
     
     private static final long NS_POR_SEGUNDO = 1_000_000_000L;
-    private static final long NS_POR_FRAME = NS_POR_SEGUNDO / 60;
+    private static final long NS_POR_TICK = NS_POR_SEGUNDO / 60;
+    private final long nsPorFrame;
+    private final boolean interpolar;
     
     private final Juego.Juego juego;
     private final Pantalla pantalla;
@@ -28,6 +30,10 @@ public final class RenderThread implements Runnable {
     private volatile RenderState currentState = new RenderState();
     private RenderState stateEnConstruccion;
     private volatile int fps;
+    // Interpolación de render entre ticks (solo en pantallas > 65 Hz)
+    private final RenderState estadoAnterior = new RenderState();
+    private boolean hayEstadoAnterior = false;
+    private long nanoEstadoActual = 0L;
     
     
     // Control de hilos
@@ -44,6 +50,22 @@ public final class RenderThread implements Runnable {
         this.canvas = canvas;
         buffersLibres.addLast(new RenderState());
         buffersLibres.addLast(new RenderState());
+
+        // Detectar frecuencia de la pantalla: si es > 65 Hz, renderizar a esa
+        // frecuencia e interpolar posiciones entre los ticks de simulación (60 Hz).
+        int hz = 60;
+        try {
+            double refresco = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getDefaultScreenDevice().getDisplayMode().getRefreshRate();
+            if (refresco >= 50.0 && refresco <= 260.0) {
+                hz = (int) Math.round(refresco);
+            }
+        } catch (Exception e) {
+            hz = 60;
+        }
+        if (hz < 60) hz = 60;
+        this.interpolar = hz > 65;
+        this.nsPorFrame = NS_POR_SEGUNDO / (this.interpolar ? hz : 60);
     }
     
     public void iniciar() {
@@ -108,6 +130,12 @@ public final class RenderThread implements Runnable {
             if (!buffersListos.isEmpty()) {
                 RenderState anterior = currentState;
                 currentState = buffersListos.removeLast();
+                // estadoAnterior queda copiado antes de devolver el buffer al pool.
+                if (interpolar && anterior != null) {
+                    estadoAnterior.copiarDesde(anterior);
+                    hayEstadoAnterior = true;
+                    nanoEstadoActual = System.nanoTime();
+                }
                 if (anterior != null) buffersLibres.addLast(anterior);
                 bufferLock.notifyAll();
             }
@@ -164,12 +192,12 @@ public final class RenderThread implements Runnable {
                 ultimoContadorFPS = ahora;
             }
 
-            // Limitar a 60 FPS evita un bucle de render sin límite que consume CPU.
-            siguienteFrame += NS_POR_FRAME;
+            // Limitar al ritmo de la pantalla evita un bucle de render sin límite.
+            siguienteFrame += nsPorFrame;
             long espera = siguienteFrame - System.nanoTime();
             if (espera > 0) {
                 LockSupport.parkNanos(espera);
-            } else if (espera < -NS_POR_FRAME * 4) {
+            } else if (espera < -nsPorFrame * 4) {
                 // Recuperar el reloj tras un bloqueo largo en lugar de acumular atraso.
                 siguienteFrame = System.nanoTime();
             }
@@ -224,7 +252,13 @@ public final class RenderThread implements Runnable {
                     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
                     g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
 
-                    pantalla.renderizarRenderState(estadoParaRenderizar);
+                    if (interpolar && hayEstadoAnterior) {
+                        long dt = System.nanoTime() - nanoEstadoActual;
+                        float alpha = Math.max(0f, Math.min(1f, (float) dt / NS_POR_TICK));
+                        pantalla.renderizarRenderState(estadoParaRenderizar, estadoAnterior, alpha);
+                    } else {
+                        pantalla.renderizarRenderState(estadoParaRenderizar);
+                    }
                     Image bufferFinal = pantalla.obtenerBufferFinal();
                     if (bufferFinal != null) {
                         int sw = pantalla.obtenerAncho();

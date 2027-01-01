@@ -53,6 +53,9 @@ public class Pantalla {
     private BufferedImage snapshotTransicion;
     private volatile boolean snapshotSolicitado = false;
     private boolean snapshotDisponible = false;
+
+    // Cache de trazos para ondas expansivas (grosor -> BasicStroke)
+    private final Map<Integer, BasicStroke> strokeCache = new HashMap<>();
     
     // Compensación de cámara
     private int compensacionX = 0;
@@ -714,9 +717,31 @@ public class Pantalla {
      * Debe llamarse cada frame desde el hilo de renderizado.
      */
     public void renderizarRenderState(RenderState rs) {
+        renderizarRenderState(rs, null, 0f);
+    }
+
+    /**
+     * Variante con interpolación de render entre el estado anterior y el actual.
+     * @param anterior estado del tick previo (null para desactivar interpolación)
+     * @param alpha factor 0..1 entre el tick anterior y el actual
+     */
+    public void renderizarRenderState(RenderState rs, RenderState anterior, float alphaInterp) {
         // Antes de limpiar el buffer, si se pidió un snapshot para crossfade,
         // copiar el fotograma anterior (aún contenido en el buffer).
         capturarSnapshotSiSolicitado();
+        boolean interpolar = anterior != null && alphaInterp > 0f && alphaInterp < 1f;
+        // Interpolación suave de la cámara (solo si el salto es razonable; cambios de
+        // estado o teletransportes grandes usan la cámara actual sin interpolar).
+        int camX = rs.camaraX;
+        int camY = rs.camaraY;
+        if (interpolar) {
+            if (Math.abs(rs.camaraX - anterior.camaraX) < 64) {
+                camX = Math.round(anterior.camaraX + (rs.camaraX - anterior.camaraX) * alphaInterp);
+            }
+            if (Math.abs(rs.camaraY - anterior.camaraY) < 64) {
+                camY = Math.round(anterior.camaraY + (rs.camaraY - anterior.camaraY) * alphaInterp);
+            }
+        }
 
         Graphics2D g = obtenerG2D();
         
@@ -735,8 +760,8 @@ public class Pantalla {
         int shakeX = (int) rs.shakeOffsetX;
         int shakeY = (int) rs.shakeOffsetY;
         for (RenderState.TileSnapshot ts : rs.tiles) {
-            int dx = ts.x - rs.camaraX - shakeX;
-            int dy = ts.y - rs.camaraY - shakeY;
+            int dx = ts.x - camX - shakeX;
+            int dy = ts.y - camY - shakeY;
             // Frustum culling con bounds del tile renderizado
             if (dx + ts.width < 0 || dx >= ancho || dy + ts.height < 0 || dy >= alto) continue;
             g.drawImage(ts.imagen,
@@ -750,8 +775,8 @@ public class Pantalla {
             BufferedImage imgSombra = sombraSpriteRef.getImagen();
             if (imgSombra != null) {
                 for (RenderState.SombraSnapshot ss : rs.sombras) {
-                    int sx = ss.x - rs.camaraX - shakeX;
-                    int sy = ss.y - rs.camaraY - shakeY;
+                    int sx = ss.x - camX - shakeX;
+                    int sy = ss.y - camY - shakeY;
                     // Centrar sombra en la entidad
                     int sxDraw = sx + (ss.w - imgSombra.getWidth(null)) / 2;
                     int syDraw = sy + ss.h - imgSombra.getHeight(null) / 2;
@@ -767,10 +792,32 @@ public class Pantalla {
         }
         
         // --- 3. Entidades (mundo, con cámara y shake) - dibujo directo por grupo de imagen ---
-        renderizarEntidadesBatch(g, rs.entidades, true, shakeX, shakeY, rs.camaraX, rs.camaraY);
+        renderizarEntidadesBatch(g, rs.entidades, interpolar ? anterior.entidades : null, alphaInterp, true, shakeX, shakeY, camX, camY);
         
         // --- 4. Entidades fijas (UI, partículas fijas - sin cámara ni shake) ---
-        renderizarEntidadesBatch(g, rs.entidadesFijas, false, 0, 0, 0, 0);
+        renderizarEntidadesBatch(g, rs.entidadesFijas, null, 0f, false, 0, 0, 0, 0);
+        
+        // --- 4b. Ondas expansivas (anillos de impacto en espacio de mundo ya convertidos) ---
+        if (!rs.circulos.isEmpty()) {
+            for (RenderState.CirculoSnapshot cs : rs.circulos) {
+                if (cs.radio <= 0) continue;
+                Color color = colorCacheUI.get(cs.color);
+                if (color == null) {
+                    color = new Color(cs.color, true);
+                    colorCacheUI.put(cs.color, color);
+                }
+                int gKey = cs.grosor;
+                BasicStroke stroke = strokeCache.get(gKey);
+                if (stroke == null) {
+                    stroke = new BasicStroke(gKey);
+                    strokeCache.put(gKey, stroke);
+                }
+                g.setColor(color);
+                g.setStroke(stroke);
+                g.drawOval(cs.x - cs.radio, cs.y - cs.radio, cs.radio * 2, cs.radio * 2);
+            }
+            g.setStroke(new BasicStroke(1f));
+        }
         
         // --- 5. Gradientes: cache de GradientPaint por (x,y,w,h,colorArriba,colorAbajo) ---
         for (RenderState.GradienteSnapshot gs : rs.gradientes) {
@@ -867,9 +914,19 @@ public class Pantalla {
 
         // --- 12. Crossfade de transición: último fotograma anterior que se desvanece ---
         if (rs.snapshotAlpha > 0f && snapshotDisponible && snapshotTransicion != null) {
-            int alphaIdx = (int)(Math.max(0f, Math.min(1f, rs.snapshotAlpha)) * 255f);
+            float alphaSnap = Math.max(0f, Math.min(1f, rs.snapshotAlpha));
+            int alphaIdx = (int)(alphaSnap * 255f);
+            // Transición direccional: el snapshot saliente se desliza y se desvanece,
+            // revelando el nuevo estado por el borde opuesto (sin dejar bandas negras).
+            int offsetX = 0, offsetY = 0;
+            if (rs.snapshotDirX != 0 || rs.snapshotDirY != 0) {
+                float avance = 1f - alphaSnap;
+                float eased = avance * avance * (3f - 2f * avance);
+                offsetX = Math.round(rs.snapshotDirX * eased * 96f);
+                offsetY = Math.round(rs.snapshotDirY * eased * 96f);
+            }
             g.setComposite(alphaCache[alphaIdx]);
-            g.drawImage(snapshotTransicion, 0, 0, null);
+            g.drawImage(snapshotTransicion, offsetX, offsetY, null);
             g.setComposite(alphaCacheSrcOver);
         }
     }
@@ -914,11 +971,25 @@ public class Pantalla {
      * - Frustum culling AABB optimizado
      * - Sin allocations en el hot path
      */
-    private void renderizarEntidadesBatch(Graphics2D g, List<RenderState.EntitySnapshot> entidades, boolean conCamara, int shakeX, int shakeY, int camaraX, int camaraY) {
+    private void renderizarEntidadesBatch(Graphics2D g, List<RenderState.EntitySnapshot> entidades,
+            List<RenderState.EntitySnapshot> previas, float alpha, boolean conCamara,
+            int shakeX, int shakeY, int camaraX, int camaraY) {
+        int n = entidades.size();
+        boolean puedeInterpolar = previas != null && alpha > 0f && previas.size() == n;
         // Fase 1: opacos (alpha >= 1.0f) - drawImage directo sin composite
-        for (RenderState.EntitySnapshot es : entidades) {
-            int dx = es.x;
-            int dy = es.y;
+        for (int i = 0; i < n; i++) {
+            RenderState.EntitySnapshot es = entidades.get(i);
+            int ex = es.x, ey = es.y;
+            if (puedeInterpolar) {
+                RenderState.EntitySnapshot pe = previas.get(i);
+                if (pe.imagen == es.imagen && pe.w == es.w && pe.h == es.h
+                        && Math.abs(pe.x - es.x) + Math.abs(pe.y - es.y) < 80) {
+                    ex = Math.round(pe.x + (es.x - pe.x) * alpha);
+                    ey = Math.round(pe.y + (es.y - pe.y) * alpha);
+                }
+            }
+            int dx = ex;
+            int dy = ey;
             if (conCamara) {
                 dx -= camaraX + shakeX;
                 dy -= camaraY + shakeY;
@@ -933,23 +1004,32 @@ public class Pantalla {
         
         // Fase 2: translúcidos (alpha < 1.0f) - agrupar por alpha para minimizar setComposite
         int lastAlphaIdx = -1;
-        for (RenderState.EntitySnapshot es : entidades) {
-            int dx = es.x;
-            int dy = es.y;
+        for (int i = 0; i < n; i++) {
+            RenderState.EntitySnapshot es = entidades.get(i);
+            if (es.alpha >= 1.0f) continue;
+            int ex = es.x, ey = es.y;
+            if (puedeInterpolar) {
+                RenderState.EntitySnapshot pe = previas.get(i);
+                if (pe.imagen == es.imagen && pe.w == es.w && pe.h == es.h
+                        && Math.abs(pe.x - es.x) + Math.abs(pe.y - es.y) < 80) {
+                    ex = Math.round(pe.x + (es.x - pe.x) * alpha);
+                    ey = Math.round(pe.y + (es.y - pe.y) * alpha);
+                }
+            }
+            int dx = ex;
+            int dy = ey;
             if (conCamara) {
                 dx -= camaraX + shakeX;
                 dy -= camaraY + shakeY;
             }
             if (dx + es.w < 0 || dx >= ancho || dy + es.h < 0 || dy >= alto) continue;
             
-            if (es.alpha < 1.0f) {
-                int alphaIdx = (int)(es.alpha * 255f);
-                if (alphaIdx != lastAlphaIdx) {
-                    g.setComposite(alphaCache[alphaIdx]);
-                    lastAlphaIdx = alphaIdx;
-                }
-                g.drawImage(es.imagen, dx, dy, null);
+            int alphaIdx = (int)(es.alpha * 255f);
+            if (alphaIdx != lastAlphaIdx) {
+                g.setComposite(alphaCache[alphaIdx]);
+                lastAlphaIdx = alphaIdx;
             }
+            g.drawImage(es.imagen, dx, dy, null);
         }
         if (lastAlphaIdx != -1) {
             g.setComposite(alphaCacheSrcOver);

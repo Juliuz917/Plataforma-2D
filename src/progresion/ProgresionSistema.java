@@ -24,6 +24,7 @@ public class ProgresionSistema {
     private static final String KEY_DAÑO_RECIBIDO_TOTAL = "dañoRecibidoTotal";
     private static final String KEY_MONEDAS_GANADAS_TOTAL = "monedasGanadasTotal";
     private static final String KEY_XP_GANADA_TOTAL = "xpGanadaTotal";
+    private static final String KEY_CRITICOS_TOTAL = "criticosTotales";
 
     // Talentos permanentes (índice = nivel del talento, 0 = no desbloqueado)
     // 0: Regeneración de vida, 1: Crítico mejorado, 2: Dash mejorado, 3: Aura de oro, 4: Resistencia elemental
@@ -44,6 +45,9 @@ public class ProgresionSistema {
     private static long dañoRecibidoTotal = 0;
     private static long monedasGanadasTotal = 0;
     private static long xpGanadaTotal = 0;
+    private static long criticosTotales = 0;
+    // Daño recibido durante la oleada actual (para misión "Sin Rasguños" y logro "Invencible")
+    private static boolean recibioDanoEnOleada = false;
 
     // Definición de talentos
     public static final String[] NOMBRES_TALENTOS = {
@@ -263,8 +267,43 @@ public class ProgresionSistema {
 
     public static void registrarCritico() {
         // Se llama desde Jugador al hacer crítico
-        // Contador interno para logros de críticos
-        // Nota: necesitaríamos un contador persistente; por ahora simple
+        criticosTotales++;
+        if (criticosTotales >= Logro.GOLPE_CRITICO.objetivo) Logro.desbloquear(Logro.GOLPE_CRITICO);
+        if (criticosTotales >= Logro.ASESINO_SILENCIOSO.objetivo) Logro.desbloquear(Logro.ASESINO_SILENCIOSO);
+        progresarMision(4, 1); // Tipo 4 = golpes críticos
+        guardar();
+    }
+
+    public static long getCriticosTotales() { return criticosTotales; }
+
+    /** Registra daño recibido por el jugador en la oleada actual. */
+    public static void registrarDanoRecibidoEnOleada(int cantidad) {
+        if (cantidad <= 0) return;
+        recibioDanoEnOleada = true;
+        sumarDañoRecibido(cantidad);
+        guardar();
+    }
+
+    /** Limpia la marca de daño recibido (inicio de partida). */
+    public static void reiniciarDanoOleada() {
+        recibioDanoEnOleada = false;
+    }
+
+    /**
+     * Se llama al completar una oleada: progresa la misión de oleada, la de
+     * "sin rasguños" si no hubo daño y desbloquea el logro Invencible al superar
+     * la oleada 5 sin daño.
+     */
+    public static void alCompletarOleada(int oleada) {
+        progresarMision(1, 1); // Tipo 1 = alcanzar oleada
+        if (!recibioDanoEnOleada) {
+            progresarMision(2, 1); // Tipo 2 = sin recibir daño
+            if (oleada >= Logro.INVENCIBLE.objetivo) {
+                Logro.desbloquear(Logro.INVENCIBLE);
+            }
+        }
+        recibioDanoEnOleada = false;
+        guardar();
     }
 
     // ==================== TALENTOS ====================
@@ -372,6 +411,7 @@ public class ProgresionSistema {
         props.setProperty(KEY_DAÑO_RECIBIDO_TOTAL, String.valueOf(dañoRecibidoTotal));
         props.setProperty(KEY_MONEDAS_GANADAS_TOTAL, String.valueOf(monedasGanadasTotal));
         props.setProperty(KEY_XP_GANADA_TOTAL, String.valueOf(xpGanadaTotal));
+        props.setProperty(KEY_CRITICOS_TOTAL, String.valueOf(criticosTotales));
 
         File destino = new File(ARCHIVO);
         File temporal = new File(ARCHIVO + ".tmp");
@@ -424,6 +464,7 @@ public class ProgresionSistema {
             dañoRecibidoTotal = Long.parseLong(props.getProperty(KEY_DAÑO_RECIBIDO_TOTAL, "0"));
             monedasGanadasTotal = Long.parseLong(props.getProperty(KEY_MONEDAS_GANADAS_TOTAL, "0"));
             xpGanadaTotal = Long.parseLong(props.getProperty(KEY_XP_GANADA_TOTAL, "0"));
+            criticosTotales = Long.parseLong(props.getProperty(KEY_CRITICOS_TOTAL, "0"));
             System.out.println("Progresión cargada: talentos=" + Arrays.toString(talentos) + ", oleadaMax=" + oleadaMaxima);
         } catch (NumberFormatException e) {
             System.err.println("Archivo de progresión corrupto: " + e.getMessage());
@@ -442,6 +483,8 @@ public class ProgresionSistema {
         dañoRecibidoTotal = 0;
         monedasGanadasTotal = 0;
         xpGanadaTotal = 0;
+        criticosTotales = 0;
+        recibioDanoEnOleada = false;
         guardar();
     }
 }

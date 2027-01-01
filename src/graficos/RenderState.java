@@ -72,6 +72,9 @@ public final class RenderState {
     public float fadeAlpha = 0f;
     /** Alpha (1→0) del snapshot del estado anterior para el crossfade de transición. */
     public float snapshotAlpha = 0f;
+    /** Dirección en la que se desliza el snapshot saliente durante el crossfade. */
+    public int snapshotDirX = 0;
+    public int snapshotDirY = 0;
     public int flashRojoIntensidad = 0;
     public int overlayColor = 0;
     public float overlayAlpha = 0f;
@@ -157,6 +160,16 @@ public final class RenderState {
     
     public List<SombraSnapshot> sombras = new ArrayList<>();
     
+    // --- Ondas expansivas / anillos de impacto (coordenadas de pantalla) ---
+    public static final class CirculoSnapshot {
+        public final int x, y, radio, grosor, color;
+        public CirculoSnapshot(int x, int y, int radio, int grosor, int color) {
+            this.x = x; this.y = y; this.radio = radio; this.grosor = grosor; this.color = color;
+        }
+    }
+    
+    public List<CirculoSnapshot> circulos = new ArrayList<>();
+    
     // --- Contadores para debug ---
     public int aps = 0;
     public int fps = 0;
@@ -178,12 +191,15 @@ public final class RenderState {
         ui.clear();
         gradientes.clear();
         sombras.clear();
+        circulos.clear();
         shakeOffsetX = 0f;
         shakeOffsetY = 0f;
         camaraX = 0;
         camaraY = 0;
         fadeAlpha = 0f;
         snapshotAlpha = 0f;
+        snapshotDirX = 0;
+        snapshotDirY = 0;
         flashRojoIntensidad = 0;
         overlayColor = 0;
         overlayAlpha = 0f;
@@ -212,6 +228,8 @@ public final class RenderState {
         camaraY = otro.camaraY;
         fadeAlpha = otro.fadeAlpha;
         snapshotAlpha = otro.snapshotAlpha;
+        snapshotDirX = otro.snapshotDirX;
+        snapshotDirY = otro.snapshotDirY;
         flashRojoIntensidad = otro.flashRojoIntensidad;
         overlayColor = otro.overlayColor;
         overlayAlpha = otro.overlayAlpha;
@@ -220,6 +238,7 @@ public final class RenderState {
         ui.addAll(otro.ui);
         gradientes.addAll(otro.gradientes);
         sombras.addAll(otro.sombras);
+        circulos.addAll(otro.circulos);
         
         // Debug
         aps = otro.aps;

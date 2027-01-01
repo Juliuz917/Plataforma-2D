@@ -327,6 +327,7 @@ public class Nivel {
                 tickSpawn = 0;
                 spawnEnemigoOleada();
                 if (enemigos.size() >= enemigosMaximosOleada) {
+                    ProgresionSistema.alCompletarOleada(oleadaActual);
                     oleadaActiva = false;
                     System.out.println("Oleada " + oleadaActual + " completa. Enemigos activos: " + enemigos.size());
                 }
