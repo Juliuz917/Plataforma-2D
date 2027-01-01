@@ -53,7 +53,7 @@ public class Pantalla {
     private int compensacionY = 0;
     
     // Tiempo global para animaciones suaves
-    private long tiempoAnimacion = 0;
+    private volatile long tiempoAnimacion = 0;
     
     // Colores precalculados para evitar allocations
     private final Color colorTemp = new Color(0, 0, 0, 0);
@@ -74,8 +74,11 @@ public class Pantalla {
         // Buffer software con Graphics2D
         bufferSoftware = new BufferedImage(ancho, alto, BufferedImage.TYPE_INT_ARGB_PRE);
         g2dSoftware = bufferSoftware.createGraphics();
-        g2dSoftware.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2dSoftware.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        // El arte y la fuente del juego son pixel-art; AA en rellenos forzaba
+        // el rasterizador Marlin para cada rectángulo sin mejorar el resultado.
+        g2dSoftware.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        g2dSoftware.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+        g2dSoftware.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
         g2dSoftware.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         
         // Intentar VolatileImage para aceleración por GPU
@@ -86,8 +89,9 @@ public class Pantalla {
             bufferVolatil = gc.createCompatibleVolatileImage(ancho, alto, Transparency.TRANSLUCENT);
             if (bufferVolatil != null) {
                 g2dVolatil = (Graphics2D) bufferVolatil.getGraphics();
-                g2dVolatil.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2dVolatil.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2dVolatil.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+                g2dVolatil.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+                g2dVolatil.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
                 g2dVolatil.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
                 usarVolatil = true;
                 g2d = g2dVolatil;
@@ -177,24 +181,35 @@ public class Pantalla {
         // Actualizar light map si cambió algo
         iluminacion.actualizar();
         
-        // Validar VolatileImage si se está usando
-        if (usarVolatil && bufferVolatil != null) {
-            int validacion = bufferVolatil.validate(g2dVolatil.getDeviceConfiguration());
-            if (validacion == VolatileImage.IMAGE_INCOMPATIBLE) {
-                // Recrear si la configuración cambió
-                try {
-                    GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
-                    GraphicsDevice gd = ge.getDefaultScreenDevice();
-                    GraphicsConfiguration gc = gd.getDefaultConfiguration();
-                    bufferVolatil = gc.createCompatibleVolatileImage(ancho, alto, Transparency.TRANSLUCENT);
-                    g2dVolatil = (Graphics2D) bufferVolatil.getGraphics();
-                    g2dVolatil.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g2d = g2dVolatil;
-                } catch (Exception e) {
-                    usarVolatil = false;
-                    g2d = g2dSoftware;
-                }
-            }
+    }
+
+    /** Valida el buffer acelerado justo antes de cada render/reintento. */
+    public void validarBufferFinal() {
+        if (!usarVolatil || bufferVolatil == null || g2dVolatil == null) return;
+        int validacion = bufferVolatil.validate(g2dVolatil.getDeviceConfiguration());
+        if (validacion != VolatileImage.IMAGE_INCOMPATIBLE) return;
+
+        try {
+            GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
+            GraphicsDevice gd = ge.getDefaultScreenDevice();
+            GraphicsConfiguration gc = gd.getDefaultConfiguration();
+            g2dVolatil.dispose();
+            bufferVolatil.flush();
+            bufferVolatil = gc.createCompatibleVolatileImage(ancho, alto, Transparency.TRANSLUCENT);
+            g2dVolatil = (Graphics2D) bufferVolatil.getGraphics();
+            g2dVolatil.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+            g2dVolatil.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+            g2dVolatil.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
+            g2dVolatil.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g2d = g2dVolatil;
+        } catch (Exception e) {
+            if (g2dVolatil != null) g2dVolatil.dispose();
+            if (bufferVolatil != null) bufferVolatil.flush();
+            g2dVolatil = null;
+            bufferVolatil = null;
+            usarVolatil = false;
+            g2d = g2dSoftware;
+            System.err.println("Pantalla: VolatileImage perdido; usando buffer software: " + e.getMessage());
         }
     }
     
@@ -373,14 +388,14 @@ public class Pantalla {
     
     // ==================== SCREEN SHAKE - FÍSICA DE RESORTE SUAVE ====================
     
-    public void activarShake(int duracionFrames, float intensidad) {
+    public synchronized void activarShake(int duracionFrames, float intensidad) {
         this.shakeDuracion = duracionFrames;
         this.shakeIntensidad = intensidad;
         shakeVelX = (shakeRandom.nextFloat() - 0.5f) * 2.0f * intensidad;
         shakeVelY = (shakeRandom.nextFloat() - 0.5f) * 2.0f * intensidad;
     }
     
-    public void actualizarShake() {
+    public synchronized void actualizarShake() {
         if (shakeDuracion > 0) {
             float fuerzaX = -SHAKE_RIGIDEZ * shakeOffsetX - (1f - SHAKE_AMORTIGUACION) * shakeVelX;
             float fuerzaY = -SHAKE_RIGIDEZ * shakeOffsetY - (1f - SHAKE_AMORTIGUACION) * shakeVelY;
@@ -414,8 +429,8 @@ public class Pantalla {
         }
     }
     
-    public int obtenerShakeX() { return (int)shakeOffsetX; }
-    public int obtenerShakeY() { return (int)shakeOffsetY; }
+    public synchronized int obtenerShakeX() { return (int)shakeOffsetX; }
+    public synchronized int obtenerShakeY() { return (int)shakeOffsetY; }
     
     // ==================== FADE TRANSITION ====================
     
@@ -554,42 +569,87 @@ public class Pantalla {
         PATRONES_TEXTO['~'] = new int[]{0x00, 0x00, 0x0A, 0x1F, 0x00, 0x00, 0x00};
     }
     
+    private static final class ClaveTextoBitmap {
+        final String texto;
+        final int color;
+        final int escala;
+
+        ClaveTextoBitmap(String texto, int color, int escala) {
+            this.texto = texto;
+            this.color = color;
+            this.escala = escala;
+        }
+
+        @Override
+        public int hashCode() {
+            int resultado = texto.hashCode();
+            resultado = 31 * resultado + color;
+            return 31 * resultado + escala;
+        }
+
+        @Override
+        public boolean equals(Object otro) {
+            if (this == otro) return true;
+            if (!(otro instanceof ClaveTextoBitmap)) return false;
+            ClaveTextoBitmap clave = (ClaveTextoBitmap) otro;
+            return color == clave.color && escala == clave.escala && texto.equals(clave.texto);
+        }
+    }
+
+    // Limitar el caché para que los textos dinámicos (p. ej. números del HUD) no crezcan sin límite.
+    private final Map<ClaveTextoBitmap, BufferedImage> cacheTextoBitmap = new LinkedHashMap<ClaveTextoBitmap, BufferedImage>(128, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<ClaveTextoBitmap, BufferedImage> eldest) {
+            return size() > 256;
+        }
+    };
+
     /**
-     * Dibuja texto bitmap usando Graphics2D directamente (sin ir por dibujarRectangulo).
-     * Usado por RenderState para texto de UI/HUD.
+     * Dibuja texto bitmap desde una imagen cacheada: un drawImage por cadena, en vez de
+     * decenas de fillRect por carácter en cada frame.
      */
     private void dibujarTextoBitmap(Graphics2D g, String texto, int x, int y, int color, float escala) {
         if (texto == null || texto.isEmpty()) return;
-        int cx = x;
         int escalaInt = Math.max(1, (int) escala);
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-            if (c == ' ') {
-                cx += 6 * escalaInt;
-                continue;
+        ClaveTextoBitmap clave = new ClaveTextoBitmap(texto, color, escalaInt);
+        BufferedImage imagen;
+        synchronized (cacheTextoBitmap) {
+            imagen = cacheTextoBitmap.get(clave);
+            if (imagen == null) {
+                imagen = crearImagenTextoBitmap(texto, color, escalaInt);
+                cacheTextoBitmap.put(clave, imagen);
             }
-            cx += dibujarCaracterBitmap(g, c, cx, y, color, escalaInt);
         }
+        g.drawImage(imagen, x, y, null);
+        g.setColor(Color.BLACK);
     }
-    
-    private int dibujarCaracterBitmap(Graphics2D g, char c, int x, int y, int color, int escala) {
-        int[] pat = PATRONES_TEXTO[(int) c];
-        if (pat == null) return 6 * escala;
-        int a = (color >> 24) & 0xFF;
-        int r = (color >> 16) & 0xFF;
-        int gr = (color >> 8) & 0xFF;
-        int b = color & 0xFF;
-        g.setColor(new Color(r, gr, b, a));
-        for (int row = 0; row < 7; row++) {
-            int bits = pat[row];
-            for (int col = 0; col < 5; col++) {
-                if ((bits & (1 << (4 - col))) != 0) {
-                    g.fillRect(x + col * escala, y + row * escala, escala, escala);
+
+    private BufferedImage crearImagenTextoBitmap(String texto, int color, int escala) {
+        int anchoTexto = Math.max(1, texto.length() * 6 * escala);
+        int altoTexto = 7 * escala;
+        BufferedImage imagen = new BufferedImage(anchoTexto, altoTexto, BufferedImage.TYPE_INT_ARGB);
+        int[] pixeles = ((DataBufferInt) imagen.getRaster().getDataBuffer()).getData();
+        for (int indice = 0; indice < texto.length(); indice++) {
+            char caracter = texto.charAt(indice);
+            int[] patron = caracter < PATRONES_TEXTO.length ? PATRONES_TEXTO[caracter] : null;
+            if (patron == null) continue;
+            int origenX = indice * 6 * escala;
+            for (int fila = 0; fila < 7; fila++) {
+                int bits = patron[fila];
+                for (int columna = 0; columna < 5; columna++) {
+                    if ((bits & (1 << (4 - columna))) == 0) continue;
+                    int px = origenX + columna * escala;
+                    int py = fila * escala;
+                    for (int dy = 0; dy < escala; dy++) {
+                        int inicio = (py + dy) * anchoTexto + px;
+                        for (int dx = 0; dx < escala; dx++) {
+                            pixeles[inicio + dx] = color;
+                        }
+                    }
                 }
             }
         }
-        g.setColor(Color.BLACK);
-        return 6 * escala;
+        return imagen;
     }
     
     // Referencia al sprite de sombra pre-renderizado (para dibujar sombras sin RadialGradientPaint cada frame)
@@ -624,12 +684,14 @@ public class Pantalla {
         int shakeX = (int) rs.shakeOffsetX;
         int shakeY = (int) rs.shakeOffsetY;
         for (RenderState.TileSnapshot ts : rs.tiles) {
-            int dx = ts.x - compensacionX - shakeX;
-            int dy = ts.y - compensacionY - shakeY;
-            // Culling rápido
-            if (dx + ts.imagen.getWidth(null) < 0 || dx >= ancho ||
-                dy + ts.imagen.getHeight(null) < 0 || dy >= alto) continue;
-            g.drawImage(ts.imagen, dx, dy, null);
+            int dx = ts.x - rs.camaraX - shakeX;
+            int dy = ts.y - rs.camaraY - shakeY;
+            // Culling rápido basado en el rectángulo fuente del tile.
+            if (dx + ts.width < 0 || dx >= ancho || dy + ts.height < 0 || dy >= alto) continue;
+            g.drawImage(ts.imagen,
+                dx, dy, dx + ts.width, dy + ts.height,
+                ts.sourceX, ts.sourceY, ts.sourceX + ts.width, ts.sourceY + ts.height,
+                null);
         }
         
         // --- 2. Sombras usando sprite pre-renderizado (sin RadialGradientPaint por frame) ---
@@ -637,8 +699,8 @@ public class Pantalla {
             BufferedImage imgSombra = sombraSpriteRef.getImagen();
             if (imgSombra != null) {
                 for (RenderState.SombraSnapshot ss : rs.sombras) {
-                    int sx = ss.x - compensacionX - shakeX;
-                    int sy = ss.y - compensacionY - shakeY;
+                    int sx = ss.x - rs.camaraX - shakeX;
+                    int sy = ss.y - rs.camaraY - shakeY;
                     // Centrar sombra en la entidad
                     int sxDraw = sx + (ss.w - imgSombra.getWidth(null)) / 2;
                     int syDraw = sy + ss.h - imgSombra.getHeight(null) / 2;
@@ -654,10 +716,10 @@ public class Pantalla {
         }
         
         // --- 3. Entidades (mundo, con cámara y shake) - dibujo directo por grupo de imagen ---
-        renderizarEntidadesBatch(g, rs.entidades, true, shakeX, shakeY);
+        renderizarEntidadesBatch(g, rs.entidades, true, shakeX, shakeY, rs.camaraX, rs.camaraY);
         
         // --- 4. Entidades fijas (UI, partículas fijas - sin cámara ni shake) ---
-        renderizarEntidadesBatch(g, rs.entidadesFijas, false, 0, 0);
+        renderizarEntidadesBatch(g, rs.entidadesFijas, false, 0, 0, 0, 0);
         
         // --- 5. Gradientes (fondos degradados, barras de vida/XP, etc.) ---
         for (RenderState.GradienteSnapshot gs : rs.gradientes) {
@@ -744,15 +806,15 @@ public class Pantalla {
      * @param shakeX    Offset X del screen shake
      * @param shakeY    Offset Y del screen shake
      */
-    private void renderizarEntidadesBatch(Graphics2D g, List<RenderState.EntitySnapshot> entidades, boolean conCamara, int shakeX, int shakeY) {
+    private void renderizarEntidadesBatch(Graphics2D g, List<RenderState.EntitySnapshot> entidades, boolean conCamara, int shakeX, int shakeY, int camaraX, int camaraY) {
         // Dibujo directo: primero opacos (alpha >= 1.0), luego translúcidos
         // Esto evita crear Map/List/int[] por frame
         for (RenderState.EntitySnapshot es : entidades) {
             int dx = es.x;
             int dy = es.y;
             if (conCamara) {
-                dx -= compensacionX + shakeX;
-                dy -= compensacionY + shakeY;
+                dx -= camaraX + shakeX;
+                dy -= camaraY + shakeY;
             }
             // Culling
             if (dx + es.w < 0 || dx >= ancho || dy + es.h < 0 || dy >= alto) continue;
@@ -776,6 +838,11 @@ public class Pantalla {
             return bufferVolatil;
         }
         return bufferSoftware;
+    }
+
+    /** Indica si hay que reconstruir el buffer acelerado tras perder contenido. */
+    public boolean contenidoBufferFinalPerdido() {
+        return usarVolatil && bufferVolatil != null && bufferVolatil.contentsLost();
     }
     
     // Para compatibilidad: acceso al array de píxeles (ahora delega a bufferSoftware)

@@ -17,8 +17,11 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferStrategy;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -26,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.ImageIcon;
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 
 /**
  * Clase principal del juego Dungeons & Raids.
@@ -68,10 +72,11 @@ public class Juego extends Canvas implements Runnable {
     // Icono de la App
     private static final ImageIcon icono = cargarIcono();
 
-    // Pantalla completa
-    private static boolean pantallaCompleta = false;
-    private static Dimension tamañoVentana;
-    private static boolean enPantallaCompleta = false;
+    // Modos de ventana: 0=ventana, 1=borderless fullscreen, 2=exclusivo (poco fiable)
+    private static int modoVentana = 0;
+    private static Rectangle boundsVentana = null;
+    private static volatile boolean enPantallaCompleta = false;
+    private static boolean cambioPantallaEnCurso = false;
 
     private static ImageIcon cargarIcono() {
         try {
@@ -90,25 +95,44 @@ public class Juego extends Canvas implements Runnable {
     public Juego() {
         setPreferredSize(new Dimension(ANCHO, ALTO));
         setFocusable(true);
+        setFocusTraversalKeysEnabled(false);
 
         pantalla = new Pantalla(ANCHO, ALTO);
 
         teclado = Teclado.getInstancia();
+        addFocusListener(teclado);
         audio = new AudioManager();
-        requestFocusInWindow();
 
         ventana = new JFrame(NOMBRE);
         ventana.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        ventana.setResizable(false);
+        ventana.setResizable(true); // Redimensionable en modo ventana
         if (icono != null) {
             ventana.setIconImage(icono.getImage());
         }
         ventana.setLayout(new BorderLayout());
         ventana.add(this, BorderLayout.CENTER);
-        ventana.pack();
-        tamañoVentana = ventana.getSize();
+        ventana.setSize(ANCHO, ALTO);
         ventana.setLocationRelativeTo(null);
+
+        // Aplicar modo de ventana guardado (después de crear la ventana, antes de mostrarla)
+        if (modoVentana == 1) {
+            GraphicsDevice dispositivo = ventana.getGraphicsConfiguration().getDevice();
+            ventana.dispose();
+            ventana.setUndecorated(true);
+            ventana.setResizable(false);
+            ventana.setBounds(dispositivo.getDefaultConfiguration().getBounds());
+            enPantallaCompleta = true;
+        }
+        boundsVentana = ventana.getBounds();
+
+        ventana.addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowGainedFocus(WindowEvent e) {
+                SwingUtilities.invokeLater(Juego.this::requestFocusInWindow);
+            }
+        });
         ventana.setVisible(true);
+        SwingUtilities.invokeLater(this::requestFocusInWindow);
 
         // Crear BufferStrategy en el canvas antes de iniciar el render thread
         createBufferStrategy(3);
@@ -134,8 +158,10 @@ public class Juego extends Canvas implements Runnable {
     }
 
     public static void main(String[] args) {
-        Juego juego = new Juego();
-        juego.iniciar();
+        SwingUtilities.invokeLater(() -> {
+            Juego juego = new Juego();
+            juego.iniciar();
+        });
     }
 
     /**
@@ -166,43 +192,93 @@ public class Juego extends Canvas implements Runnable {
     }
 
     /**
-     * Alterna entre ventana y pantalla completa.
+     * Cicla entre los modos de ventana: ventana redimensionable → borderless fullscreen → ventana.
      */
     public static void alternarPantallaCompleta() {
         if (ventana == null) return;
-
-        GraphicsEnvironment env = GraphicsEnvironment.getLocalGraphicsEnvironment();
-        GraphicsDevice dispositivo = env.getDefaultScreenDevice();
-
-        if (!enPantallaCompleta) {
-            tamañoVentana = ventana.getSize();
-            ventana.dispose();
-            ventana.setUndecorated(true);
-            dispositivo.setFullScreenWindow(ventana);
-            ventana.validate();
-            enPantallaCompleta = true;
-        } else {
-            dispositivo.setFullScreenWindow(null);
-            ventana.setUndecorated(false);
-            ventana.setResizable(false);
-            ventana.setSize(tamañoVentana);
-            ventana.setLocationRelativeTo(null);
-            ventana.setVisible(true);
-            enPantallaCompleta = false;
-        }
-        // Recrear BufferStrategy en el canvas
-        Juego juego = (Juego) ventana.getContentPane().getComponent(0);
-        BufferStrategy bs = juego.getBufferStrategy();
-        if (bs != null) {
-            bs.dispose();
-        }
-        juego.createBufferStrategy(3);
+        SwingUtilities.invokeLater(Juego::ciclarModoVentanaEnEDT);
     }
 
+    private static void ciclarModoVentanaEnEDT() {
+        if (!SwingUtilities.isEventDispatchThread() || ventana == null || cambioPantallaEnCurso) return;
+        cambioPantallaEnCurso = true;
+        Juego juego = (Juego) ventana.getContentPane().getComponent(0);
+        GraphicsDevice dispositivo = ventana.getGraphicsConfiguration().getDevice();
+
+        try {
+            renderThread.ejecutarCambioPantalla(() -> {
+                try {
+                    switch (modoVentana) {
+                        case 0 -> {
+                            // Ventana → Borderless fullscreen
+                            boundsVentana = ventana.getBounds();
+                            ventana.dispose();
+                            ventana.setUndecorated(true);
+                            ventana.setResizable(false);
+                            ventana.setBounds(dispositivo.getDefaultConfiguration().getBounds());
+                            ventana.setVisible(true);
+                            ventana.validate();
+                            modoVentana = 1;
+                            enPantallaCompleta = true;
+                        }
+                        case 1 -> {
+                            // Borderless fullscreen → Ventana redimensionable
+                            if (dispositivo.getFullScreenWindow() == ventana) {
+                                dispositivo.setFullScreenWindow(null);
+                            }
+                            ventana.dispose();
+                            ventana.setUndecorated(false);
+                            ventana.setResizable(true); // Permitir redimensionar
+                            if (boundsVentana != null) {
+                                ventana.setBounds(boundsVentana);
+                            } else {
+                                ventana.setSize(ANCHO, ALTO);
+                                ventana.setLocationRelativeTo(null);
+                            }
+                            ventana.setVisible(true);
+                            ventana.validate();
+                            modoVentana = 0;
+                            enPantallaCompleta = false;
+                        }
+                    }
+
+                    renderThread.recrearBufferStrategy();
+                    ventana.toFront();
+                    juego.requestFocusInWindow();
+                } catch (RuntimeException e) {
+                    System.err.println("No se pudo cambiar el modo de ventana: " + e.getMessage());
+                    e.printStackTrace();
+                    // Recuperación segura
+                    if (dispositivo.getFullScreenWindow() == ventana) {
+                        dispositivo.setFullScreenWindow(null);
+                    }
+                    ventana.dispose();
+                    ventana.setUndecorated(false);
+                    ventana.setResizable(true);
+                    if (boundsVentana != null) ventana.setBounds(boundsVentana);
+                    else { ventana.setSize(ANCHO, ALTO); ventana.setLocationRelativeTo(null); }
+                    ventana.setVisible(true);
+                    modoVentana = 0;
+                    enPantallaCompleta = false;
+                    renderThread.recrearBufferStrategy();
+                    juego.requestFocusInWindow();
+                }
+            });
+        } finally {
+            cambioPantallaEnCurso = false;
+        }
+    }
+
+    /** Alterna solo fullscreen exclusivo (llave F11), para compatibilidad. */
     public static void alternarPantallaCompleta(int tecla) {
         if (tecla == KeyEvent.VK_F11) {
             alternarPantallaCompleta();
         }
+    }
+
+    public static int obtenerModoVentana() { return modoVentana; }
+    public static void establecerModoVentana(int modo) {
+        if (modo >= 0 && modo <= 1) modoVentana = modo;
     }
 
     private synchronized void iniciar() {
@@ -272,6 +348,8 @@ public class Juego extends Canvas implements Runnable {
         }
 
         estadoActual.construirRenderState(rs);
+        rs.camaraX = pantalla.obtenerCompensacionX();
+        rs.camaraY = pantalla.obtenerCompensacionY();
 
         // 2. Aplicar efectos globales (fade, shake, flash)
         if (fadeTransicion > 0.0f) {
@@ -284,10 +362,10 @@ public class Juego extends Canvas implements Runnable {
 
         // Contadores debug
         rs.aps = aps;
-        rs.fps = renderThread.obtenerCurrentState().fps; // FPS del hilo de render
+        rs.fps = renderThread.obtenerFPS();
 
-        // Publicar al hilo de renderizado (el swap se hace en RenderThread.run() al inicio de cada frame)
-        // renderThread.publicarEstado(); // Ya no necesario: swap se hace en el hilo de render
+        // Publicación explícita: render solo consume estados completos.
+        renderThread.publicarEstado();
 
         aps++;
     }
@@ -299,9 +377,11 @@ public class Juego extends Canvas implements Runnable {
     @Override
     public void run() {
         System.out.println("=== GAME LOOP INICIADO (Update Thread) ===");
-        final int NS_POR_SEGUNDO = 1_000_000_000;
-        final byte APS_OBJETIVO = 60;
-        final double NS_POR_ACTUALIZACION = NS_POR_SEGUNDO / APS_OBJETIVO;
+        final long NS_POR_SEGUNDO = 1_000_000_000L;
+        final int APS_OBJETIVO = 60;
+        final double NS_POR_ACTUALIZACION = (double) NS_POR_SEGUNDO / APS_OBJETIVO;
+        final int MAX_ACTUALIZACIONES_POR_CICLO = 5;
+        final long MAX_TIEMPO_RECUPERACION = (long) (NS_POR_ACTUALIZACION * MAX_ACTUALIZACIONES_POR_CICLO);
 
         long referenciaActualizacion = System.nanoTime();
         long referenciaContador = System.nanoTime();
@@ -313,19 +393,28 @@ public class Juego extends Canvas implements Runnable {
             try {
                 final long inicioBucle = System.nanoTime();
 
-                long tiempoTranscurrido = inicioBucle - referenciaActualizacion;
+                long tiempoTranscurrido = Math.max(0L, inicioBucle - referenciaActualizacion);
                 referenciaActualizacion = inicioBucle;
 
-                delta += tiempoTranscurrido / NS_POR_ACTUALIZACION;
+                // Si Windows pausa la ventana o el hilo se retrasa, descartar el exceso
+                // en vez de ejecutar cientos de ticks atrasados y congelar el juego.
+                tiempoTranscurrido = Math.min(tiempoTranscurrido, MAX_TIEMPO_RECUPERACION);
+                delta = Math.min(MAX_ACTUALIZACIONES_POR_CICLO,
+                    delta + tiempoTranscurrido / NS_POR_ACTUALIZACION);
 
-                while (delta >= 1) {
+                int actualizaciones = 0;
+                while (delta >= 1 && actualizaciones < MAX_ACTUALIZACIONES_POR_CICLO) {
                     actualizar();
                     delta--;
+                    actualizaciones++;
+                }
+                if (actualizaciones == MAX_ACTUALIZACIONES_POR_CICLO && delta >= 1) {
+                    delta = 0; // eliminar deuda de tiempo tras alcanzar el límite de recuperación
                 }
 
                 // Contador APS/FPS para título de ventana
                 if (System.nanoTime() - referenciaContador > NS_POR_SEGUNDO) {
-                    ventana.setTitle(NOMBRE + " ||| APS: <" + aps + "> || FPS: <" + renderThread.obtenerCurrentState().fps + ">");
+                    ventana.setTitle(NOMBRE + " ||| APS: <" + aps + "> || FPS: <" + renderThread.obtenerFPS() + ">");
                     aps = 0;
                     referenciaContador = System.nanoTime();
                 }

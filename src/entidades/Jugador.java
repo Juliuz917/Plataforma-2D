@@ -320,9 +320,8 @@ public class Jugador extends Entidad {
                 if (dist < RANGO_ATAQUE_GIRATORIO) {
                     boolean esCritico = Math.random() < PROBABILIDAD_CRITICO;
                     int danio = esCritico ? DAÑO_ATAQUE_GIRATORIO * MULTIPLICADOR_CRITICO : DAÑO_ATAQUE_GIRATORIO;
-                    ((Enemigo) e).recibirDanio(danio);
 
-                    // Knockback radial desde el jugador
+                    // Knockback radial desde el jugador, aplicado en la misma llamada que el daño.
                     double kx = ex - cx;
                     double ky = ey - cy;
                     double kdist = Math.sqrt(kx * kx + ky * ky);
@@ -332,10 +331,7 @@ public class Jugador extends Entidad {
                     } else {
                         kx = 1; ky = 0;
                     }
-                    ((Enemigo) e).recibirDanio(0, kx, ky); // 0 daño, solo knockback
-                    // Nota: recibirDanio(0,...) no mata al enemigo pero aplica knockback
-                    // Como recibirDanio con cantidad<=0 no mata, necesitamos knockback puro
-                    // Pero recibirDanio(0,...) restará 0 vida, lo cual es seguro
+                    ((Enemigo) e).recibirDanio(danio, kx, ky);
 
                     System.out.println("¡Giratorio golpeó! Daño: " + danio + (esCritico ? " CRÍTICO!" : ""));
                 }
@@ -605,11 +601,13 @@ public class Jugador extends Entidad {
 
     // --- Setters para cargar partida guardada ---
     public void setNivel(int nivel) {
-        this.nivel = nivel;
-        // Recalcular experiencia requerida para siguiente nivel basada en el nivel cargado
+        this.nivel = Math.max(1, nivel);
+        // El coste crece exponencialmente: saturar el cálculo evita desbordamientos
+        // y mantiene acotado el tiempo al cargar un nivel alto desde el guardado.
         this.expParaSiguienteNivel = 50;
-        for (int i = 1; i < nivel; i++) {
-            this.expParaSiguienteNivel = (int) (this.expParaSiguienteNivel * 1.5);
+        for (int i = 1; i < this.nivel && this.expParaSiguienteNivel < Integer.MAX_VALUE; i++) {
+            this.expParaSiguienteNivel = (int) Math.min(Integer.MAX_VALUE,
+                this.expParaSiguienteNivel * 1.5d);
         }
     }
 
@@ -628,6 +626,7 @@ public class Jugador extends Entidad {
 
     public void setVelocidad(double velocidad) {
         this.velocidad = velocidad;
+        this.velocidadBase = velocidad;
     }
 
     public void setCooldownReduccion(int cooldownReduccion) {

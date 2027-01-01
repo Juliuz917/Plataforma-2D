@@ -70,8 +70,7 @@ public class EstadoTienda extends EstadoJuego {
 
         // Comprar mejora con ESPACIO o ENTER
         if (teclado.espacioPresionado || teclado.enterPresionado) {
-            int nivelActual = Juego.getNivelesMejoras()[seleccion];
-            int precio = PRECIOS_BASE[seleccion] + nivelActual * 25;
+            int precio = calcularPrecio(seleccion);
             if (jugador.getMonedas() >= precio) {
                 comprarMejora(seleccion);
                 Juego.getAudio().reproducir(AudioManager.SFX_COMPRA);
@@ -91,13 +90,20 @@ public class EstadoTienda extends EstadoJuego {
         }
     }
 
+    private static int calcularPrecio(int indice) {
+        int nivelActual = Math.max(0, Juego.getNivelesMejoras()[indice]);
+        long precio = PRECIOS_BASE[indice] + (long) nivelActual * 25L;
+        return (int) Math.min(Integer.MAX_VALUE, precio);
+    }
+
     private void comprarMejora(int indice) {
-        int nivelActual = Juego.getNivelesMejoras()[indice];
-        int precio = PRECIOS_BASE[indice] + nivelActual * 25;
+        int[] niveles = Juego.getNivelesMejoras();
+        if (niveles[indice] == Integer.MAX_VALUE) return;
+        int precio = calcularPrecio(indice);
 
         if (jugador.getMonedas() >= precio) {
             jugador.agregarMoneda(-precio);
-            Juego.getNivelesMejoras()[indice]++;
+            niveles[indice]++;
             aplicarMejora(indice);
         }
         // Si no hay suficientes monedas, no pasa nada (se puede añadir feedback visual)

@@ -1,8 +1,10 @@
 package graficos;
 
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.awt.geom.AffineTransform;
 import java.awt.image.AffineTransformOp;
+import java.util.Random;
 
 public final class Sprite {
     public final int lado;
@@ -53,6 +55,8 @@ public final class Sprite {
     public static Sprite bosqueSuelo;     // Suelo de bosque
     public static Sprite cactus;          // Decoración de desierto
     public static Sprite cespedProgramatico;
+    public static Sprite[] cespedVariantes;
+    public static BufferedImage cespedAtlas;
     public static Sprite jugador;
     public static Sprite jugadorAtacando;
     public static Sprite jugadorAtacandoArriba;   // rotado 270°
@@ -82,6 +86,7 @@ public final class Sprite {
     public static Sprite sombraSprite; // Sombra pre-renderizada para entidades (rendimiento)
     public static Sprite estela;       // Estela de movimiento para dash/enemigo rápido
     public static Sprite flechaProyectil; // Flecha/proyectil para enemigo arquero
+    public static Sprite proyectilJefe; // Orbe compacto para el jefe
     
     static {
         inicializarSpritesProgramaticos();
@@ -98,7 +103,12 @@ public final class Sprite {
         hieloTile = crearHieloTile(32);
         bosqueSuelo = crearBosqueSuelo(32);
         cactus = crearCactus(32);
-        cespedProgramatico = crearCesped(32);
+        cespedVariantes = new Sprite[8];
+        for (int i = 0; i < cespedVariantes.length; i++) {
+            cespedVariantes[i] = crearCesped(32, i);
+        }
+        cespedProgramatico = cespedVariantes[0];
+        cespedAtlas = crearAtlasCesped(cespedVariantes);
         sombraSprite = crearSombra(32);
         estela = crearEstela(32, 0xFFFFFF);
         jugador = crearJugador(32, false);
@@ -118,6 +128,7 @@ public final class Sprite {
         enemigoEspectro = crearEnemigoEspectro(32, 0xAA00AA); // Espectro púrpura
         enemigoSilvano = crearEnemigoSilvano(32, 0x4CAF50); // Silvano verde bosque
         flechaProyectil = crearFlechaProyectil(8, 0xFF5500); // Flecha naranja para arquero
+        proyectilJefe = crearParticula(8, 0x00DFFF); // Orbe cyan compacto, acorde con su hitbox
         corazon = crearCorazon(32);
         moneda = crearMoneda(32);
         xpOrb = crearXPOrb(32);
@@ -128,6 +139,21 @@ public final class Sprite {
         particulaRoja = crearParticula(8, 0xFF0000); // Partícula roja (daño)
         particulaVerde = crearParticula(8, 0x00FF00); // Partícula verde (curación)
         particulaDorada = crearParticula(8, 0xFFD700); // Partícula dorada (XP)
+    }
+
+    private static BufferedImage crearAtlasCesped(Sprite[] variantes) {
+        if (variantes == null || variantes.length == 0) return null;
+        int lado = variantes[0].lado;
+        BufferedImage atlas = new BufferedImage(lado * variantes.length, lado, BufferedImage.TYPE_INT_ARGB_PRE);
+        Graphics2D g = atlas.createGraphics();
+        try {
+            for (int i = 0; i < variantes.length; i++) {
+                g.drawImage(variantes[i].getImagen(), i * lado, 0, null);
+            }
+        } finally {
+            g.dispose();
+        }
+        return atlas;
     }
     
     public Sprite(final int lado, final int columna, final int fila, final HojaSprites hoja) {
@@ -413,72 +439,62 @@ public final class Sprite {
         return s;
     }
 
-    private static Sprite crearCesped(int lado) {
+    private static Sprite crearCesped(int lado, int variante) {
         Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        Random random = new Random(0x6D2B79F5L + variante * 0x9E3779B9L);
+        int[] fondos = {0xFF397F38, 0xFF3B8139, 0xFF377D36, 0xFF3D823A};
+        int base = fondos[variante % fondos.length];
 
-        // 1. Parches orgánicos de tamaño variable con mejor paleta de verdes
+        // Base calmada: ligeras diferencias por tile, sin ruido estridente por píxel.
         for (int y = 0; y < lado; y++) {
             for (int x = 0; x < lado; x++) {
-                // Dos capas de ruido con frecuencias diferentes = parches orgánicos
-                float n1 = (float) Math.sin(x * 0.35f + y * 0.17f) * 0.5f + 0.5f;
-                float n2 = (float) Math.cos(x * 0.12f - y * 0.28f) * 0.5f + 0.5f;
-                float mezcla = (n1 * 0.6f + n2 * 0.4f);
-
-                // Paleta de verdes más variada y natural
-                int baseR = 34, baseG = 139, baseB = 34;
-                int r = Math.max(20, Math.min(80, baseR + (int) (mezcla * 35) - 10));
-                int g = Math.max(100, Math.min(200, baseG + (int) (mezcla * 45) - 12));
-                int b = Math.max(20, Math.min(60, baseB + (int) (mezcla * 20) - 5));
-
-                // Pequeño ruido de alto frecuencia para textura granular
-                int ruido = ((x * 37 + y * 53) & 15) - 7;
-                r = Math.max(15, Math.min(85, r + ruido));
-                g = Math.max(90, Math.min(210, g + ruido));
-                b = Math.max(15, Math.min(65, b + ruido / 2));
-
-                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                int grano = ((x / 4 * 7 + y / 4 * 11 + variante * 3) & 3) - 1;
+                s.pixeles[x + y * lado] = variarVerde(base, grano);
             }
         }
 
-        // 2. Briznas de césped más numerosas y variadas (70 en lugar de 40)
-        for (int i = 0; i < 70; i++) {
-            int x = (i * 23 + 5) % lado;
-            int y = (i * 17 + 9) % lado;
-            int idx = x + y * lado;
-            // 4 tonos de verde para más variedad
-            int tono;
-            switch (i % 4) {
-                case 0: tono = 0xFF689F38; break; // Verde oliva
-                case 1: tono = 0xFF4CAF50; break; // Verde medio
-                case 2: tono = 0xFF8BC34A; break; // Verde claro
-                default: tono = 0xFF33691E; break; // Verde oscuro
+        // Unos pocos parches irregulares dan textura sin convertir el suelo en un mosaico.
+        for (int i = 0; i < 5; i++) {
+            int cx = 3 + random.nextInt(Math.max(1, lado - 6));
+            int cy = 3 + random.nextInt(Math.max(1, lado - 6));
+            int rx = 2 + random.nextInt(3);
+            int ry = 2 + random.nextInt(3);
+            int color = variarVerde(base, (i % 2 == 0) ? -7 : 6);
+            for (int y = Math.max(0, cy - ry); y <= Math.min(lado - 1, cy + ry); y++) {
+                for (int x = Math.max(0, cx - rx); x <= Math.min(lado - 1, cx + rx); x++) {
+                    float dx = (x - cx) / (float) rx;
+                    float dy = (y - cy) / (float) ry;
+                    if (dx * dx + dy * dy <= 1.0f) s.pixeles[x + y * lado] = color;
+                }
             }
-            s.pixeles[idx] = tono;
-            // Línea de briza (2 píxeles de largo en dirección aleatoria determinista)
-            if (i % 3 == 0 && x + 1 < lado) s.pixeles[idx + 1] = tono == 0xFF689F38 ? 0xFF33691E : 0xFF2E7D32;
-            if (i % 3 == 1 && y + 1 < lado) s.pixeles[idx + lado] = tono == 0xFF8BC34A ? 0xFF689F38 : 0xFF4CAF50;
-            if (i % 3 == 2 && x + 1 < lado && y + 1 < lado) s.pixeles[idx + lado + 1] = 0xFF1B5E20;
         }
 
-        // 3. Flores diminutas para vida visual (más flores, colores variados)
-        for (int i = 0; i < 10; i++) {
-            int fx = (i * 37 + 11) % (lado - 6) + 3;
-            int fy = (i * 23 + 17) % (lado - 6) + 3;
-            int fidx = fx + fy * lado;
-            // Color de flor variado (amarillo, rojo, blanco)
-            int florColor;
-            switch (i % 3) {
-                case 0: florColor = 0xFFFFD54F; break; // Amarillo
-                case 1: florColor = 0xFFFF5252; break; // Rojo
-                default: florColor = 0xFFFFFFFF; break; // Blanco
-            }
-            s.pixeles[fidx] = florColor;
-            if (fx + 1 < lado) s.pixeles[fidx + 1] = florColor == 0xFFFFFFFF ? 0xFFFFD54F : 0xFFE64A19;
-            if (fy + 1 < lado) s.pixeles[fidx + lado] = florColor;
+        // Briznas escasas y de bajo contraste; evitan la apariencia de alfombra rayada.
+        for (int i = 0; i < 7; i++) {
+            int x = 2 + random.nextInt(Math.max(1, lado - 4));
+            int y = 2 + random.nextInt(Math.max(1, lado - 4));
+            int color = variarVerde(base, (i % 2 == 0) ? 12 : -12);
+            s.pixeles[x + y * lado] = color;
+            if ((i & 1) == 0 && x + 1 < lado) s.pixeles[x + 1 + y * lado] = color;
+            else if (y + 1 < lado) s.pixeles[x + (y + 1) * lado] = color;
         }
 
-        s.imagenCache = null;
+        // Una flor diminuta aparece solo en una de las ocho variantes.
+        if (variante == 6 && lado >= 12) {
+            int fx = lado / 2 + 2;
+            int fy = lado / 2 - 3;
+            s.pixeles[fx + fy * lado] = 0xFFFFD66B;
+            if (fx + 1 < lado) s.pixeles[fx + 1 + fy * lado] = 0xFFFFD66B;
+        }
+
         return s;
+    }
+
+    private static int variarVerde(int color, int cambio) {
+        int r = Math.max(0, Math.min(255, ((color >>> 16) & 0xFF) + cambio / 2));
+        int g = Math.max(0, Math.min(255, ((color >>> 8) & 0xFF) + cambio));
+        int b = Math.max(0, Math.min(255, (color & 0xFF) + cambio / 3));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private static Sprite crearMuro(int lado) {

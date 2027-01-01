@@ -40,8 +40,8 @@ public class AudioManager {
     public static final String SFX_COMPRA = "compra";
     public static final String SFX_DAÑO_JUGADOR = "daño_jugador";
 
-    private boolean habilitado = true;
-    private float volumenMaestro = 0.7f;
+    private volatile boolean habilitado = true;
+    private volatile float volumenMaestro = 0.7f;
 
     // Cache de datos de audio generados (byte[] por ID de sonido)
     private final Map<String, byte[]> cacheDatos = new HashMap<>();
@@ -50,12 +50,21 @@ public class AudioManager {
     private final Queue<Clip> poolDisponibles = new ArrayDeque<>();
     private final Map<Clip, String> clipsEnUso = new HashMap<>();
 
-    // Formato de audio compartido
+    // Formato y disponibilidad de audio, detectada una sola vez al arrancar.
     private final AudioFormat formato;
+    private final boolean audioDisponible;
 
     public AudioManager() {
         this.formato = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
-        // Precargar datos de audio para todos los sonidos (bajo demanda, caché)
+        boolean disponible;
+        try {
+            disponible = AudioSystem.isLineSupported(new DataLine.Info(Clip.class, formato));
+        } catch (Exception e) {
+            disponible = false;
+            System.err.println("AudioManager: dispositivo de audio no disponible: " + e.getMessage());
+        }
+        this.audioDisponible = disponible;
+        // Precargar sonidos una vez; el gameplay no vuelve a consultar proveedores de audio.
         precargarTodosLosSonidos();
     }
 
@@ -95,43 +104,40 @@ public class AudioManager {
      * Reproduce un efecto de sonido (no bloqueante).
      * Si el sonido ya está sonando, se reinicia desde el principio en un Clip distinto del pool.
      */
-    public void reproducir(String id) {
-        if (!habilitado) return;
+    public synchronized void reproducir(String id) {
+        if (!habilitado || !audioDisponible) return;
         byte[] datos = cacheDatos.get(id);
         if (datos == null) return;
 
+        Clip clip = null;
         try {
-            if (!AudioSystem.isLineSupported(new DataLine.Info(Clip.class, formato))) return;
-
-            Clip clip = obtenerClipDelPool();
+            clip = obtenerClipDelPool();
             if (clip == null) return; // Pool agotado
 
-            // Si el clip ya está abierto, cerrarlo antes de reabrirlo (evita "Clip is already open")
-            if (clip.isOpen()) {
-                clip.close();
-            }
+            // Los clips cerrados al devolverlos al pool se pueden reabrir sin acumular listeners.
+            if (clip.isOpen()) clip.close();
             clip.open(formato, datos, 0, datos.length);
 
-            // Aplicar volumen maestro (en decibelios)
-            FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-            if (volumenMaestro > 0f) {
-                float db = (float) (Math.log10(volumenMaestro) * 20.0);
-                gain.setValue(Math.min(0f, db));
-            } else {
-                gain.setValue(-80.0f); // silencio
+            // Aplicar volumen maestro si el proveedor de audio ofrece el control.
+            try {
+                FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+                float db = volumenMaestro > 0f ? (float) (Math.log10(volumenMaestro) * 20.0) : -80.0f;
+                gain.setValue(Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), db)));
+            } catch (IllegalArgumentException controlNoDisponible) {
+                // Algunos dispositivos no implementan MASTER_GAIN; reproducir al volumen del sistema.
             }
-
-            // Listener para devolver el clip al pool cuando termine
-            clip.addLineListener(event -> {
-                if (event.getType() == LineEvent.Type.STOP) {
-                    devolverClipAlPool(clip);
-                }
-            });
 
             clipsEnUso.put(clip, id);
             clip.start();
         } catch (Exception e) {
-            // Fallback silencioso: audio no crítico
+            // Si la apertura o el inicio falla, devolver una sola vez el clip cerrado al pool.
+            if (clip != null) {
+                clipsEnUso.remove(clip);
+                try {
+                    if (clip.isOpen()) clip.close();
+                } catch (Exception ignored) {}
+                if (!poolDisponibles.contains(clip)) poolDisponibles.offer(clip);
+            }
             System.err.println("AudioManager: error reproduciendo '" + id + "': " + e.getMessage());
         }
     }
@@ -139,27 +145,40 @@ public class AudioManager {
     /**
      * Detiene todos los sonidos en reproducción y devuelve sus Clips al pool.
      */
-    public void detenerTodos() {
-        for (Clip clip : new ArrayDeque<>(clipsEnUso.keySet())) {
+    public synchronized void detenerTodos() {
+        // Desasociar primero para que eventos STOP tardíos no vuelvan a llenar el pool.
+        ArrayDeque<Clip> activos = new ArrayDeque<>(clipsEnUso.keySet());
+        ArrayDeque<Clip> disponibles = new ArrayDeque<>(poolDisponibles);
+        clipsEnUso.clear();
+        poolDisponibles.clear();
+        activos.addAll(disponibles);
+
+        for (Clip clip : activos) {
             try {
                 clip.stop();
                 clip.close();
             } catch (Exception ignored) {}
         }
-        clipsEnUso.clear();
-        poolDisponibles.clear();
     }
 
     /**
      * Obtiene un Clip del pool disponible, o crea uno nuevo si el pool no está lleno.
      */
-    private Clip obtenerClipDelPool() {
+    private synchronized Clip obtenerClipDelPool() {
         Clip clip = poolDisponibles.poll();
         if (clip != null) return clip;
 
         if (clipsEnUso.size() + poolDisponibles.size() < MAX_CLIPS_POOL) {
             try {
-                return (Clip) AudioSystem.getLine(new DataLine.Info(Clip.class, formato));
+                clip = (Clip) AudioSystem.getLine(new DataLine.Info(Clip.class, formato));
+                final Clip clipPool = clip;
+                // Un único listener por instancia, no uno nuevo en cada reproducción.
+                clip.addLineListener(event -> {
+                    if (event.getType() == LineEvent.Type.STOP) {
+                        devolverClipAlPool(clipPool);
+                    }
+                });
+                return clip;
             } catch (LineUnavailableException e) {
                 return null;
             }
@@ -170,13 +189,14 @@ public class AudioManager {
     /**
      * Devuelve un Clip al pool tras terminar su reproducción.
      */
-    private void devolverClipAlPool(Clip clip) {
+    private synchronized void devolverClipAlPool(Clip clip) {
+        // Ignorar STOP tardíos, duplicados o de clips ya retirados por detenerTodos().
+        if (!clipsEnUso.containsKey(clip) || clip.isRunning()) return;
         clipsEnUso.remove(clip);
         try {
-            clip.stop();
-            clip.flush(); // Usar flush en lugar de close para permitir reutilización del clip
+            clip.flush();
         } catch (Exception ignored) {}
-        poolDisponibles.offer(clip);
+        if (!poolDisponibles.contains(clip)) poolDisponibles.offer(clip);
     }
 
     /**

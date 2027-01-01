@@ -3,32 +3,32 @@ package graficos;
 import java.awt.*;
 import java.awt.image.BufferStrategy;
 import java.awt.RenderingHints;
+import java.util.ArrayDeque;
+import java.util.concurrent.locks.LockSupport;
 
 /**
- * Hilo dedicado de renderizado con double-buffering atómico.
- * Posee dos RenderState: currentState (solo lectura para render)
- * y nextState (escritura para el hilo de update).
- * El swap se hace mediante intercambio de referencias volatile.
+ * Hilo dedicado de renderizado con triple buffering de estados inmutables durante el render.
+ * El hilo de actualización construye y publica snapshots completos; el hilo de render
+ * consume el último snapshot publicado y devuelve al pool el buffer anterior.
  */
 public final class RenderThread implements Runnable {
     
     private static final long NS_POR_SEGUNDO = 1_000_000_000L;
+    private static final long NS_POR_FRAME = NS_POR_SEGUNDO / 60;
     
     private final Juego.Juego juego;
     private final Pantalla pantalla;
     private final Canvas canvas;
     
-    // Double-buffered render states
-    private final RenderState bufferA = new RenderState();
-    private final RenderState bufferB = new RenderState();
+    // Pool de tres RenderState: actual, libre y, como máximo, uno listo
+    private final ArrayDeque<RenderState> buffersLibres = new ArrayDeque<>();
+    private final ArrayDeque<RenderState> buffersListos = new ArrayDeque<>();
+    private final Object bufferLock = new Object();
+    private final Object bufferStrategyLock = new Object();
+    private volatile RenderState currentState = new RenderState();
+    private RenderState stateEnConstruccion;
+    private volatile int fps;
     
-    // currentState: solo lectura para el hilo de render (volatile)
-    // nextState: escritura para el hilo de update (volatile)
-    private volatile RenderState currentState = bufferA;
-    private volatile RenderState nextState = bufferB;
-    
-    // Lock para sincronizar el swap atómico con la lectura del render thread
-    private final Object swapLock = new Object();
     
     // Control de hilos
     private volatile boolean corriendo = false;
@@ -42,6 +42,8 @@ public final class RenderThread implements Runnable {
         this.juego = juego;
         this.pantalla = pantalla;
         this.canvas = canvas;
+        buffersLibres.addLast(new RenderState());
+        buffersLibres.addLast(new RenderState());
     }
     
     public void iniciar() {
@@ -54,6 +56,9 @@ public final class RenderThread implements Runnable {
     
     public void detener() {
         corriendo = false;
+        synchronized (bufferLock) {
+            bufferLock.notifyAll();
+        }
         if (renderThread != null) {
             try {
                 renderThread.join(1000);
@@ -63,55 +68,110 @@ public final class RenderThread implements Runnable {
         }
     }
     
-    /**
-     * Swap atómico: intercambia currentState y nextState.
-     * Llamado desde el hilo de update después de llenar nextState.
-     * NOTA: No se limpia nextState aquí porque el hilo de update llama
-     * limpiar() al inicio de construirRenderState() antes de rellenarlo.
-     * Limpiar aquí causaría CME porque nextState podría ser el viejo
-     * currentState que el hilo de render aún está leyendo.
-     */
-    public void publicarEstado() {
-        // El swap ahora se hace en run() al inicio de cada frame del render thread.
-        // Este método se mantiene por compatibilidad pero no hace nada.
-        // El hilo de update solo llena nextState; el render thread hace el swap.
+    /** Obtiene un buffer que no está siendo leído por el hilo de render. */
+    public RenderState obtenerNextState() {
+        synchronized (bufferLock) {
+            while (stateEnConstruccion == null && buffersLibres.isEmpty() && corriendo) {
+                try {
+                    bufferLock.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return new RenderState();
+                }
+            }
+            if (stateEnConstruccion == null) {
+                stateEnConstruccion = buffersLibres.pollFirst();
+                if (stateEnConstruccion == null) {
+                    // Solo puede ocurrir durante el cierre del motor.
+                    return new RenderState();
+                }
+            }
+            return stateEnConstruccion;
+        }
     }
-    
-    public RenderState obtenerNextState() { return nextState; }
+
+    /** Publica el último estado completo; si hay uno pendiente, lo descarta de forma segura. */
+    public void publicarEstado() {
+        synchronized (bufferLock) {
+            if (stateEnConstruccion == null) return;
+            if (!buffersListos.isEmpty()) {
+                buffersLibres.addLast(buffersListos.removeFirst());
+            }
+            buffersListos.addLast(stateEnConstruccion);
+            stateEnConstruccion = null;
+            bufferLock.notifyAll();
+        }
+    }
+
+    private void activarEstadoPublicado() {
+        synchronized (bufferLock) {
+            if (!buffersListos.isEmpty()) {
+                RenderState anterior = currentState;
+                currentState = buffersListos.removeLast();
+                if (anterior != null) buffersLibres.addLast(anterior);
+                bufferLock.notifyAll();
+            }
+        }
+    }
+
     public RenderState obtenerCurrentState() { return currentState; }
+    public int obtenerFPS() { return fps; }
+
+    /** Ejecuta una transición del peer mientras el render está pausado. */
+    public void ejecutarCambioPantalla(Runnable cambio) {
+        synchronized (bufferStrategyLock) {
+            cambio.run();
+        }
+    }
+
+    /** Recrea los buffers tras cambiar de ventana/fullscreen sin competir con el render. */
+    public void recrearBufferStrategy() {
+        synchronized (bufferStrategyLock) {
+            BufferStrategy anterior = canvas.getBufferStrategy();
+            if (anterior != null) anterior.dispose();
+            if (canvas.isDisplayable()) canvas.createBufferStrategy(3);
+        }
+    }
     
     @Override
     public void run() {
         System.out.println("RenderThread: Iniciado");
         ultimoContadorFPS = System.nanoTime();
+        long siguienteFrame = System.nanoTime();
         
         while (corriendo) {
-            // Swap atómico al inicio de cada frame del render thread.
-            // Esto garantiza que nextState (que el hilo de update llenó) se convierte
-            // en currentState para este frame, y el viejo currentState se convierte
-            // en nextState para que el hilo de update lo llene en el siguiente ciclo.
-            // Como el swap ocurre al inicio del frame de render, antes de leer currentState,
-            // no hay riesgo de CME: el hilo de update nunca toca currentState directamente.
-            synchronized (swapLock) {
-                RenderState temp = currentState;
-                currentState = nextState;
-                nextState = temp;
-            }
-            
+            // Solo activar estados completos publicados por el hilo de actualización.
+            activarEstadoPublicado();
+
             // Validar VolatileImage (actualiza shake interno de Pantalla)
             pantalla.actualizarFrame();
             
-            // Renderizar frame actual (solo lectura de currentState)
-            renderizarFrame();
+            // Una transición AWT puede invalidar brevemente el peer; no matar el hilo de render.
+            try {
+                renderizarFrame();
+            } catch (IllegalStateException e) {
+                System.err.println("RenderThread: peer temporalmente no disponible; se reintentará: " + e.getMessage());
+                LockSupport.parkNanos(10_000_000L);
+            }
             
             frameCount++;
             
             // Contador FPS cada segundo
             long ahora = System.nanoTime();
             if (ahora - ultimoContadorFPS >= NS_POR_SEGUNDO) {
-                currentState.fps = (int) frameCount;
+                fps = (int) frameCount;
                 frameCount = 0;
                 ultimoContadorFPS = ahora;
+            }
+
+            // Limitar a 60 FPS evita un bucle de render sin límite que consume CPU.
+            siguienteFrame += NS_POR_FRAME;
+            long espera = siguienteFrame - System.nanoTime();
+            if (espera > 0) {
+                LockSupport.parkNanos(espera);
+            } else if (espera < -NS_POR_FRAME * 4) {
+                // Recuperar el reloj tras un bloqueo largo en lugar de acumular atraso.
+                siguienteFrame = System.nanoTime();
             }
         }
         
@@ -119,7 +179,12 @@ public final class RenderThread implements Runnable {
     }
     
     private void renderizarFrame() {
-        
+        synchronized (bufferStrategyLock) {
+            renderizarFrameSincronizado();
+        }
+    }
+
+    private void renderizarFrameSincronizado() {
         BufferStrategy bs = canvas.getBufferStrategy();
         if (bs == null) {
             System.err.println("RenderThread: BufferStrategy es null, intentando crear...");
@@ -145,36 +210,33 @@ public final class RenderThread implements Runnable {
             return; // Canvas aún no tiene tamaño, esperar
         }
 
-        // Obtener referencia estable de currentState bajo lock (evita CME con swap)
-        RenderState estadoParaRenderizar;
-        synchronized (swapLock) {
-            estadoParaRenderizar = currentState;
-        }
-        Graphics2D g = null;
-        try {
-            g = (Graphics2D) bs.getDrawGraphics();
+        // El hilo de render es el único que cambia currentState; este buffer
+        // permanece reservado hasta que termine este frame.
+        RenderState estadoParaRenderizar = currentState;
+        do {
+            do {
+                pantalla.validarBufferFinal();
+                Graphics2D g = null;
+                try {
+                    g = (Graphics2D) bs.getDrawGraphics();
 
-            // Habilitar interpolación bilinear para upscale suave
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                    // Interpolación de calidad al escalar el buffer interno.
+                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
 
-            // Renderizar el RenderState actual sobre el buffer de Pantalla (resolución interna fija)
-            pantalla.renderizarRenderState(estadoParaRenderizar);
+                    pantalla.renderizarRenderState(estadoParaRenderizar);
+                    Image bufferFinal = pantalla.obtenerBufferFinal();
+                    if (bufferFinal != null) {
+                        int sw = pantalla.obtenerAncho();
+                        int sh = pantalla.obtenerAlto();
+                        g.drawImage(bufferFinal, 0, 0, w, h, 0, 0, sw, sh, null);
+                    }
+                } finally {
+                    if (g != null) g.dispose();
+                }
+            } while (bs.contentsRestored() || pantalla.contenidoBufferFinalPerdido());
 
-            // Obtener buffer final renderizado y blit a pantalla con escalado
-            Image bufferFinal = pantalla.obtenerBufferFinal();
-            if (bufferFinal != null) {
-                int sw = pantalla.obtenerAncho();
-                int sh = pantalla.obtenerAlto();
-                g.drawImage(bufferFinal, 0, 0, w, h, 0, 0, sw, sh, null);
-            } else {
-                System.err.println("RenderThread: bufferFinal es NULL!");
-            }
-
-        } finally {
-            if (g != null) g.dispose();
-        }
-
-        bs.show();
+            bs.show();
+        } while (bs.contentsLost());
     }
 }

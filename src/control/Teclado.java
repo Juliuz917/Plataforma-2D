@@ -3,12 +3,17 @@ package control;
 import java.awt.KeyboardFocusManager;
 import java.awt.event.KeyEvent;
 import java.awt.KeyEventDispatcher;
+import java.awt.event.FocusEvent;
+import java.awt.event.FocusListener;
+import java.util.Arrays;
 
-public class Teclado implements KeyEventDispatcher {
+public class Teclado implements KeyEventDispatcher, FocusListener {
     
     private final static int NUMERO_TECLAS = 256;
     private final boolean[] teclas = new boolean[NUMERO_TECLAS];
     private final boolean[] teclasPrevias = new boolean[NUMERO_TECLAS];
+    private final boolean[] teclasPresionadas = new boolean[NUMERO_TECLAS];
+    private final boolean[] teclasSoltadas = new boolean[NUMERO_TECLAS];
     
     // Controles del juego - estado actual (mantenido)
     public boolean arriba;
@@ -40,7 +45,7 @@ public class Teclado implements KeyEventDispatcher {
         // Singleton para que el dispatcher y la instancia usada por el juego sean la misma
     private static Teclado instancia;
 
-    public static Teclado getInstancia() {
+    public static synchronized Teclado getInstancia() {
         if (instancia == null) {
             instancia = new Teclado();
             KeyboardFocusManager.getCurrentKeyboardFocusManager()
@@ -54,10 +59,7 @@ public class Teclado implements KeyEventDispatcher {
     }
     
     // Actualizar estado de controles (llamar cada frame)
-    public void actualizar() {
-        // Copiar estado previo ANTES de actualizar
-        System.arraycopy(teclas, 0, teclasPrevias, 0, NUMERO_TECLAS);
-        
+    public synchronized void actualizar() {
         // Mapeo WASD / Flechas - estado actual
         boolean nuevaArriba = teclas[KeyEvent.VK_W] || teclas[KeyEvent.VK_UP];
         boolean nuevaAbajo = teclas[KeyEvent.VK_S] || teclas[KeyEvent.VK_DOWN];
@@ -71,16 +73,16 @@ public class Teclado implements KeyEventDispatcher {
         boolean nuevaAtaqueGiratorio = teclas[KeyEvent.VK_X];
         
         // Edge detection: detectar si se acaba de presionar (era false, ahora true)
-        arribaPresionado = nuevaArriba && !arriba;
-        abajoPresionado = nuevaAbajo && !abajo;
-        izquierdaPresionada = nuevaIzquierda && !izquierda;
-        derechaPresionada = nuevaDerecha && !derecha;
-        escapePresionado = nuevaEscape && !escape;
-        enterPresionado = nuevaEnter && !enter;
-        espacioPresionado = nuevaEspacio && !espacio;
-        shiftPresionado = nuevaShift && !shift;
-        ataquePresionado = nuevaAtaque && !ataque;
-        ataqueGiratorioPresionado = nuevaAtaqueGiratorio && !ataqueGiratorio;
+        arribaPresionado = nuevaArriba && !teclasPrevias[KeyEvent.VK_W] && !teclasPrevias[KeyEvent.VK_UP];
+        abajoPresionado = nuevaAbajo && !teclasPrevias[KeyEvent.VK_S] && !teclasPrevias[KeyEvent.VK_DOWN];
+        izquierdaPresionada = nuevaIzquierda && !teclasPrevias[KeyEvent.VK_A] && !teclasPrevias[KeyEvent.VK_LEFT];
+        derechaPresionada = nuevaDerecha && !teclasPrevias[KeyEvent.VK_D] && !teclasPrevias[KeyEvent.VK_RIGHT];
+        escapePresionado = nuevaEscape && !teclasPrevias[KeyEvent.VK_ESCAPE];
+        enterPresionado = nuevaEnter && !teclasPrevias[KeyEvent.VK_ENTER];
+        espacioPresionado = nuevaEspacio && !teclasPrevias[KeyEvent.VK_SPACE];
+        shiftPresionado = nuevaShift && !teclasPrevias[KeyEvent.VK_SHIFT];
+        ataquePresionado = nuevaAtaque && !teclasPrevias[KeyEvent.VK_J] && !teclasPrevias[KeyEvent.VK_Z];
+        ataqueGiratorioPresionado = nuevaAtaqueGiratorio && !teclasPrevias[KeyEvent.VK_X];
         wPresionado = teclas[KeyEvent.VK_W] && !teclasPrevias[KeyEvent.VK_W];
         sPresionado = teclas[KeyEvent.VK_S] && !teclasPrevias[KeyEvent.VK_S];
         tPresionado = teclas[KeyEvent.VK_T] && !teclasPrevias[KeyEvent.VK_T];
@@ -96,26 +98,34 @@ public class Teclado implements KeyEventDispatcher {
         shift = nuevaShift;
         ataque = nuevaAtaque;
         ataqueGiratorio = nuevaAtaqueGiratorio;
+
+        // Calcular edges con el estado del frame anterior y conservarlos
+        // disponibles hasta la siguiente actualización del juego.
+        for (int i = 0; i < NUMERO_TECLAS; i++) {
+            teclasPresionadas[i] = teclas[i] && !teclasPrevias[i];
+            teclasSoltadas[i] = !teclas[i] && teclasPrevias[i];
+        }
+        System.arraycopy(teclas, 0, teclasPrevias, 0, NUMERO_TECLAS);
     }
     
     // Verificar si una tecla se acaba de presionar (edge detection)
-    public boolean estaPresionado(int keyCode) {
-        return teclas[keyCode] && !teclasPrevias[keyCode];
+    public synchronized boolean estaPresionado(int keyCode) {
+        return keyCode >= 0 && keyCode < NUMERO_TECLAS && teclasPresionadas[keyCode];
     }
     
     // Verificar si una tecla se acaba de soltar
-    public boolean estaSoltada(int keyCode) {
-        return !teclas[keyCode] && teclasPrevias[keyCode];
+    public synchronized boolean estaSoltada(int keyCode) {
+        return keyCode >= 0 && keyCode < NUMERO_TECLAS && teclasSoltadas[keyCode];
     }
     
     // Verificar si una tecla está siendo mantenida
-    public boolean estaMantenida(int keyCode) {
-        return teclas[keyCode];
+    public synchronized boolean estaMantenida(int keyCode) {
+        return keyCode >= 0 && keyCode < NUMERO_TECLAS && teclas[keyCode];
     }
     
     // KeyEventDispatcher - intercepta teclas GLOBALMENTE (sin importar foco)
     @Override
-    public boolean dispatchKeyEvent(KeyEvent e) {
+    public synchronized boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
         if (code >= 0 && code < NUMERO_TECLAS) {
             if (e.getID() == KeyEvent.KEY_PRESSED) {
@@ -125,5 +135,15 @@ public class Teclado implements KeyEventDispatcher {
             }
         }
         return false; // false = permitir que el evento continúe su curso normal
+    }
+
+    @Override
+    public void focusGained(FocusEvent e) {
+        // No es necesario tomar acción al recuperar el foco.
+    }
+
+    @Override
+    public synchronized void focusLost(FocusEvent e) {
+        Arrays.fill(teclas, false);
     }
 }

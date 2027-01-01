@@ -275,7 +275,7 @@ public class Enemigo extends Entidad {
                 dx, dy,
                 5.0,           // Velocidad
                 dañoFase,      // Daño
-                Sprite.ataqueCargadoSprite // Proyectil visual del jefe (cyan)
+                Sprite.proyectilJefe // Orbe compacto; no usar el sprite grande del efecto de carga
             );
             nivelRef.agregarProyectil(proj);
             Juego.getAudio().reproducir(AudioManager.SFX_DISPARO);
@@ -313,6 +313,7 @@ public class Enemigo extends Entidad {
      * @param dirY Dirección Y del ataque (-1 a 1)
      */
     public void recibirDanio(int cantidad, double dirX, double dirY) {
+        if (eliminado || cantidad <= 0) return;
         vida -= cantidad;
         // Aplicar knockback: el enemigo es empujado en dirección opuesta al ataque
         int fuerzaKnockback = esJefe ? 3 : 6; // Jefe resiste más el knockback
@@ -358,12 +359,6 @@ public class Enemigo extends Entidad {
                 OrbeXP orbe = new OrbeXP(x, y, xpDrop, objetivo);
                 nivelRef.agregarEntidad(orbe);
             }
-            // El jefe suelta un orbe de vida al morir
-            if (esJefe && nivelRef != null) {
-                OrbeXP vidaOrb = new OrbeXP(x, y, 0, objetivo);
-                vidaOrb.setTipoVida(true);
-                nivelRef.agregarEntidad(vidaOrb);
-            }
         } else {
             // Partículas de daño leve (más para jefe)
             int particulasDanio = esJefe ? 6 : 3;
@@ -392,12 +387,15 @@ public class Enemigo extends Entidad {
     private void explotarAlMorir() {
         if (nivelRef == null) return;
 
-        // Daño al jugador si está cerca del punto de explosión
-        double dx = objetivo.getX() + objetivo.getAncho() / 2.0 - (x + ancho / 2.0);
-        double dy = objetivo.getY() + objetivo.getAlto() / 2.0 - (y + alto / 2.0);
-        double dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist > 0 && dist < 100) { // Radio de explosión 100px
-            objetivo.recibirDanio(15); // Daño explosivo
+        // Daño al jugador si está cerca del punto de explosión.
+        // La entidad puede no tener objetivo durante pruebas o transiciones de nivel.
+        if (objetivo != null && !objetivo.estaEliminado()) {
+            double dx = objetivo.getX() + objetivo.getAncho() / 2.0 - (x + ancho / 2.0);
+            double dy = objetivo.getY() + objetivo.getAlto() / 2.0 - (y + alto / 2.0);
+            double dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > 0 && dist < 100) { // Radio de explosión 100px
+                objetivo.recibirDanio(15); // Daño explosivo
+            }
         }
 
         // Partículas de explosión (rojas y naranjas)

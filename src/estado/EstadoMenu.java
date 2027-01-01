@@ -39,7 +39,13 @@ public class EstadoMenu extends EstadoJuego {
             }
         }
 
-        if (teclado.arribaPresionado || teclado.abajoPresionado) {
+        boolean navegarArriba = teclado.arribaPresionado || teclado.wPresionado;
+        boolean navegarAbajo = teclado.abajoPresionado || teclado.sPresionado;
+        if (navegarArriba && !navegarAbajo) {
+            opcionSeleccionada = (opcionSeleccionada + opciones.length - 1) % opciones.length;
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+        } else if (navegarAbajo && !navegarArriba) {
+            opcionSeleccionada = (opcionSeleccionada + 1) % opciones.length;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
         if (teclado.enterPresionado) {

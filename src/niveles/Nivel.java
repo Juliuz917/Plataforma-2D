@@ -51,6 +51,7 @@ public class Nivel {
     private int tickSpawn = 0;
     private final int TICKS_ENTRE_SPAWN = 120; // 2 segundos a 60 FPS
     private boolean oleadaActiva = false;
+    private boolean jefeGeneradoOleada = false;
 
     // Spawn de power-ups (aparecen aleatoriamente)
     private int tickSpawnPowerUp = 0;
@@ -294,12 +295,16 @@ public class Nivel {
             System.out.println("=== OLEADA " + oleadaActual + " INICIADA ===");
         }
         this.tickSpawn = 0;
+        this.jefeGeneradoOleada = false;
         this.oleadaActiva = true;
     }
 
     /**
      * Actualiza el nivel: entidades, colisiones, spawn de oleadas.
      */
+    private int tickDañoLava = 0;
+    private static final int INTERVALO_DAÑO_LAVA = 30; // 0.5 s a 60 FPS
+
     public void actualizar() {
         // --- Spawn de enemigos por oleada ---
         if (oleadaActiva && enemigos.size() < enemigosMaximosOleada) {
@@ -338,7 +343,7 @@ public class Nivel {
             if (e.estaEliminado()) {
                 entidades.remove(i);
                 if (e instanceof Enemigo) {
-                    enemigos.remove(i);
+                    enemigos.remove((Enemigo) e);
                     // Soltar moneda al derrotar enemigo (más probabilidad para jefe)
                     boolean esJefe = ((Enemigo) e).esJefe();
                     boolean esDorado = ((Enemigo) e).getTipo() == Enemigo.TipoEnemigo.SLIME_DORADO;
@@ -348,6 +353,10 @@ public class Nivel {
                         soltarVidaOrb(e.getX(), e.getY());
                     }
                 }
+            } else if (e instanceof Proyectil) {
+                // Los proyectiles se actualizan y colisionan en su propio bucle abajo.
+                // No actualizarlos aquí: también se guardan en entidades para renderizar.
+                continue;
             } else {
                 e.actualizar();
 
@@ -371,30 +380,47 @@ public class Nivel {
         // --- Actualizar proyectiles y manejar colisión con jugador ---
         for (int i = proyectiles.size() - 1; i >= 0; i--) {
             Proyectil p = proyectiles.get(i);
-            p.actualizar();
             if (p.estaEliminado()) {
                 proyectiles.remove(i);
-            } else if (p.colisiona(jugador) && !jugador.estaInvencible()) {
-                jugador.recibirDanio(p.getDaño());
+                entidades.remove(p);
+                continue;
+            }
+            p.actualizar();
+            if (p.estaEliminado() || colisionaTileSolido(p)) {
+                p.eliminar();
                 proyectiles.remove(i);
-                // Partículas de impacto
-                if (emisorParticulas != null) {
-                    emisorParticulas.emitirImpacto((float) p.getX(), (float) p.getY(), 4);
+                entidades.remove(p);
+            } else if (p.colisiona(jugador)) {
+                // Un proyectil desaparece al impactar incluso si el jugador está invulnerable.
+                if (!jugador.estaInvencible()) {
+                    jugador.recibirDanio(p.getDaño());
+                    if (emisorParticulas != null) {
+                        emisorParticulas.emitirImpacto((float) p.getX(), (float) p.getY(), 4);
+                    }
                 }
+                p.eliminar();
+                proyectiles.remove(i);
+                entidades.remove(p);
             }
         }
 
         // --- Colisión jugador-tiles ---
         resolverColisionTiles(jugador);
 
-        // --- Daño por lava al jugador ---
+        // --- Daño por lava al jugador (intervalado, no por fotograma) ---
+        tickDañoLava++;
         int tileX = jugador.getTileX();
         int tileY = jugador.getTileY();
-        if (getTile(tileX, tileY) == TILE_LAVA_DAÑO && !jugador.estaInvencible()) {
-            jugador.recibirDanio(2); // 2 daño por frame sobre lava
-            if (emisorParticulas != null) {
-                emisorParticulas.emitirImpacto((float) jugador.getX(), (float) jugador.getY(), 2);
+        if (getTile(tileX, tileY) == TILE_LAVA_DAÑO) {
+            if (tickDañoLava >= INTERVALO_DAÑO_LAVA && !jugador.estaInvencible()) {
+                tickDañoLava = 0;
+                jugador.recibirDanio(2);
+                if (emisorParticulas != null) {
+                    emisorParticulas.emitirImpacto((float) jugador.getX(), (float) jugador.getY(), 3);
+                }
             }
+        } else {
+            tickDañoLava = 0;
         }
     }
 
@@ -409,25 +435,13 @@ public class Nivel {
             if (intentos > 100) return;
         } while (!esTransitable(x, y) || distanciaAlJugador(x, y) < 8);
 
-        // Elegir tipo basado en la oleada
+        // Cada oleada de jefe genera un solo jefe; el resto son enemigos de apoyo.
         Enemigo.TipoEnemigo tipo;
-        // Jefe cada 5 oleadas
-        if (oleadaActual % 5 == 0) {
+        if (oleadaActual % 5 == 0 && !jefeGeneradoOleada) {
             tipo = Enemigo.TipoEnemigo.JEFE;
-        } else if (oleadaActual >= 5 && random.nextDouble() < 0.3) {
-            tipo = Enemigo.TipoEnemigo.SLIME_NEGRO;
-        } else if (oleadaActual >= 4 && random.nextDouble() < 0.3) {
-            tipo = Enemigo.TipoEnemigo.SLIME_AZUL;
-        } else if (oleadaActual >= 3 && random.nextDouble() < 0.4) {
-            tipo = Enemigo.TipoEnemigo.SLIME_ROJO;
-        } else if (oleadaActual >= 6 && random.nextDouble() < 0.2) {
-            tipo = Enemigo.TipoEnemigo.SLIME_GRIS;
-        } else if (oleadaActual >= 8 && random.nextDouble() < 0.15) {
-            tipo = Enemigo.TipoEnemigo.SLIME_DORADO; // Raro, aparece en oleadas 8+
-        } else if (oleadaActual >= 6 && random.nextDouble() < 0.2) {
-            tipo = Enemigo.TipoEnemigo.ARQUERO; // Arquero a distancia, aparece en oleadas 6+
+            jefeGeneradoOleada = true;
         } else {
-            tipo = Enemigo.TipoEnemigo.SLIME_VERDE;
+            tipo = elegirTipoEnemigoOleada();
         }
 
         Sprite spriteEnemigo;
@@ -455,6 +469,53 @@ public class Nivel {
         }
         enemigos.add(enemigo);
         entidades.add(enemigo);
+    }
+
+    private Enemigo.TipoEnemigo elegirTipoEnemigoOleada() {
+        double tirada = random.nextDouble();
+        if (oleadaActual >= 10) {
+            if (tirada < 0.08) return Enemigo.TipoEnemigo.VENENOSO;
+            if (tirada < 0.16) return Enemigo.TipoEnemigo.EXPLOSIVO;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.ESPECTRO;
+            if (tirada < 0.32) return Enemigo.TipoEnemigo.SILVANO;
+            if (tirada < 0.37) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.45) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.55) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.65) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.75) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.90) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            return Enemigo.TipoEnemigo.SLIME_VERDE;
+        }
+        if (oleadaActual >= 8) {
+            if (tirada < 0.05) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.15) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.25) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.40) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.55) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.80) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            return Enemigo.TipoEnemigo.SLIME_VERDE;
+        }
+        if (oleadaActual >= 6) {
+            if (tirada < 0.12) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.42) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.60) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.85) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            return Enemigo.TipoEnemigo.SLIME_VERDE;
+        }
+        if (oleadaActual >= 5) {
+            if (tirada < 0.20) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.40) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.70) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            return Enemigo.TipoEnemigo.SLIME_VERDE;
+        }
+        if (oleadaActual >= 4) {
+            if (tirada < 0.25) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.60) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            return Enemigo.TipoEnemigo.SLIME_VERDE;
+        }
+        if (oleadaActual >= 3 && tirada < 0.40) return Enemigo.TipoEnemigo.SLIME_ROJO;
+        return Enemigo.TipoEnemigo.SLIME_VERDE;
     }
 
     /**
@@ -545,6 +606,20 @@ public class Nivel {
         double dx = tx - jugador.getX() / LADO_TILE;
         double dy = ty - jugador.getY() / LADO_TILE;
         return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    private boolean colisionaTileSolido(Entidad e) {
+        int minTileX = (int) Math.floor(e.getX() / LADO_TILE);
+        int minTileY = (int) Math.floor(e.getY() / LADO_TILE);
+        int maxTileX = (int) Math.floor((e.getX() + e.getAncho() - 1) / LADO_TILE);
+        int maxTileY = (int) Math.floor((e.getY() + e.getAlto() - 1) / LADO_TILE);
+
+        for (int ty = minTileY; ty <= maxTileY; ty++) {
+            for (int tx = minTileX; tx <= maxTileX; tx++) {
+                if (!esTransitable(tx, ty)) return true;
+            }
+        }
+        return false;
     }
 
     private void resolverColisionTiles(Entidad e) {
@@ -639,7 +714,7 @@ public class Nivel {
 
     private Sprite obtenerSpriteTile(int tile, int tx, int ty) {
         switch (tile) {
-            case TILE_CESPED: return spriteCesped;
+            case TILE_CESPED: return obtenerSpriteCesped(tx, ty);
             case TILE_AGUA: return spriteAgua;
             case TILE_PIEDRA: return spritePiedra;
             case TILE_ARBOL: return spriteArbol;
@@ -650,8 +725,22 @@ public class Nivel {
             case TILE_HIELO: return Sprite.hieloTile;
             case TILE_BOSQUE: return Sprite.bosqueSuelo;
             case TILE_ARBUSTO: return spriteArbusto;
-            default: return spriteCesped;
+            default: return obtenerSpriteCesped(tx, ty);
         }
+    }
+
+    private int obtenerIndiceCesped(int tx, int ty) {
+        Sprite[] variantes = Sprite.cespedVariantes;
+        if (variantes == null || variantes.length == 0) return 0;
+        int hash = tx * 0x45D9F3B ^ ty * 0x119DE1F3;
+        hash ^= hash >>> 16;
+        return hash & (variantes.length - 1);
+    }
+
+    private Sprite obtenerSpriteCesped(int tx, int ty) {
+        Sprite[] variantes = Sprite.cespedVariantes;
+        if (variantes == null || variantes.length == 0) return spriteCesped;
+        return variantes[obtenerIndiceCesped(tx, ty)];
     }
 
     // Getters
@@ -714,15 +803,29 @@ public class Nivel {
                 int tile = tiles[x + y * ancho];
                 Sprite sprite = obtenerSpriteTile(tile, x, y);
                 if (sprite != null) {
-                    
                     // Posición en mundo (la cámara se aplicará en render thread)
                     int mundoX = x * LADO_TILE;
                     int mundoY = y * LADO_TILE;
-                    
-                    // Obtener imagen cacheada del sprite
-                    BufferedImage cached = pantalla.obtenerTileCache(sprite);
+                    BufferedImage cached;
+                    int sourceX = 0;
+                    int sourceWidth;
+                    int sourceHeight;
+
+                    // Las variantes comparten una sola textura GPU para minimizar cambios de estado.
+                    if (tile == TILE_CESPED && Sprite.cespedAtlas != null) {
+                        cached = Sprite.cespedAtlas;
+                        sourceX = obtenerIndiceCesped(x, y) * LADO_TILE;
+                        sourceWidth = LADO_TILE;
+                        sourceHeight = LADO_TILE;
+                    } else {
+                        cached = pantalla.obtenerTileCache(sprite);
+                        sourceWidth = sprite.lado;
+                        sourceHeight = sprite.lado;
+                    }
+
                     if (cached != null) {
-                        rs.tiles.add(new RenderState.TileSnapshot(mundoX, mundoY, cached));
+                        rs.tiles.add(new RenderState.TileSnapshot(
+                            mundoX, mundoY, cached, sourceX, 0, sourceWidth, sourceHeight));
                     }
                 }
             }

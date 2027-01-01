@@ -41,13 +41,24 @@ public final class RenderState {
     
     // --- Tiles visibles (para batch rendering) ---
     public static final class TileSnapshot {
-        public final int x, y;        // Posición en pantalla (ya con cámara aplicada)
+        public final int x, y; // Posición en mundo
+        public final int sourceX, sourceY, width, height;
         public final BufferedImage imagen;
         
         public TileSnapshot(int x, int y, BufferedImage imagen) {
+            this(x, y, imagen, 0, 0,
+                imagen == null ? 0 : imagen.getWidth(),
+                imagen == null ? 0 : imagen.getHeight());
+        }
+
+        public TileSnapshot(int x, int y, BufferedImage imagen, int sourceX, int sourceY, int width, int height) {
             this.x = x;
             this.y = y;
             this.imagen = imagen;
+            this.sourceX = sourceX;
+            this.sourceY = sourceY;
+            this.width = width;
+            this.height = height;
         }
     }
     
@@ -56,6 +67,8 @@ public final class RenderState {
     // --- Efectos de pantalla ---
     public float shakeOffsetX = 0f;
     public float shakeOffsetY = 0f;
+    public int camaraX = 0;
+    public int camaraY = 0;
     public float fadeAlpha = 0f;
     public int flashRojoIntensidad = 0;
     public int overlayColor = 0;
@@ -165,6 +178,8 @@ public final class RenderState {
         sombras.clear();
         shakeOffsetX = 0f;
         shakeOffsetY = 0f;
+        camaraX = 0;
+        camaraY = 0;
         fadeAlpha = 0f;
         flashRojoIntensidad = 0;
         overlayColor = 0;
@@ -190,6 +205,8 @@ public final class RenderState {
         // Efectos
         shakeOffsetX = otro.shakeOffsetX;
         shakeOffsetY = otro.shakeOffsetY;
+        camaraX = otro.camaraX;
+        camaraY = otro.camaraY;
         fadeAlpha = otro.fadeAlpha;
         flashRojoIntensidad = otro.flashRojoIntensidad;
         overlayColor = otro.overlayColor;
