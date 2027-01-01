@@ -3,7 +3,7 @@ package estado;
 import Juego.Juego;
 import entidades.Jugador;
 import graficos.Pantalla;
-import graficos.FuenteBitmap;
+import graficos.EstiloUI;
 import graficos.RenderState;
 import control.Teclado;
 import audio.AudioManager;
@@ -18,7 +18,6 @@ public class EstadoTalentos extends EstadoJuego {
 
     private final Jugador jugador;
     private final EstadoJugando estadoJugando;
-    private final FuenteBitmap fuente;
     private int opcionSeleccionada = 0;
     private int tickAnimacion = 0;
 
@@ -26,7 +25,6 @@ public class EstadoTalentos extends EstadoJuego {
         super(juego, teclado, pantalla);
         this.jugador = jugador;
         this.estadoJugando = estadoJugando;
-        this.fuente = new FuenteBitmap(pantalla);
     }
 
     @Override
@@ -35,16 +33,18 @@ public class EstadoTalentos extends EstadoJuego {
 
         // Cerrar con Escape o L
         if (teclado.escapePresionado || teclado.estaPresionado(KeyEvent.VK_L)) {
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
             juego.cambiarEstado(estadoJugando);
             return;
         }
 
         // Navegación
-        if (teclado.arribaPresionado) {
+        boolean arriba = teclado.arribaPresionado || teclado.wPresionado;
+        boolean abajo = teclado.abajoPresionado || teclado.sPresionado;
+        if (arriba && !abajo) {
             opcionSeleccionada = (opcionSeleccionada - 1 + ProgresionSistema.NOMBRES_TALENTOS.length) % ProgresionSistema.NOMBRES_TALENTOS.length;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
-        }
-        if (teclado.abajoPresionado) {
+        } else if (abajo && !arriba) {
             opcionSeleccionada = (opcionSeleccionada + 1) % ProgresionSistema.NOMBRES_TALENTOS.length;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
@@ -52,7 +52,7 @@ public class EstadoTalentos extends EstadoJuego {
         // Subir talento con Enter
         if (teclado.enterPresionado) {
             int coste = ProgresionSistema.getCosteTalento(opcionSeleccionada);
-            int puntos = jugador.getMonedas(); // Usamos monedas como puntos de talento por ahora
+            int puntos = jugador.getMonedas(); // Usamos monedas como puntos de talento
             if (coste > 0 && puntos >= coste) {
                 if (ProgresionSistema.subirTalento(opcionSeleccionada, puntos)) {
                     jugador.agregarMoneda(-coste);
@@ -72,136 +72,109 @@ public class EstadoTalentos extends EstadoJuego {
     public void construirRenderState(RenderState rs) {
         int w = obtenerAnchoPantalla();
         int h = obtenerAltoPantalla();
+        float pulso = EstiloUI.pulso(tickAnimacion, 0.07f);
 
+        // Mundo de fondo congelado detrás
+        if (estadoJugando != null) {
+            estadoJugando.construirRenderState(rs);
+        } else {
+            EstiloUI.fondoDegradado(rs, w, h, 0xFF060A18, 0xFF101838);
+        }
         rs.usarIluminacion = false;
         rs.usarPostProceso = false;
 
-        // Fondo semitransparente oscuro
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .rect(0, 0, w, h, 0xCC000000, 0)
-            .build());
+        // Oscurecer fondo
+        EstiloUI.rect(rs, 0, 0, w, h, 0xD0000410, 0);
 
         // Panel central
-        int panelW = Math.min(520, w - 40);
-        int panelH = h - 80;
+        int panelW = Math.min(560, w - 40);
+        int panelH = h - 60;
         int panelX = (w - panelW) / 2;
-        int panelY = 40;
-
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .rect(panelX, panelY, panelW, panelH, 0xFF1a1a2e, 0xFF00ffff)
-            .build());
+        int panelY = 30;
+        EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.ACENTO);
+        EstiloUI.rect(rs, panelX, panelY, panelW, 4, EstiloUI.ACENTO, 0);
 
         // Título
-        String titulo = "TALENTOS PERMANENTES";
-        int tituloX = w / 2 - (titulo.length() * 6 * 2) / 2;
-        int tituloY = panelY + 16;
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto(titulo, tituloX - 2, tituloY - 2, 0xFF000000, 2, true)
-            .build());
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto(titulo, tituloX, tituloY, 0xFF00ffff, 2, true)
-            .build());
-
-        // Monedas disponibles
-        String monedasStr = "Monedas: " + jugador.getMonedas();
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto(monedasStr, panelX + 16, panelY + 44, 0xFFFFFF00, 1, true)
-            .build());
-
-        // Instrucciones
-        String instrucciones = "Arriba/Abajo: Seleccionar  |  Enter: Subir nivel  |  L/Escape: Cerrar";
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto(instrucciones, panelX + 16, panelY + panelH - 24, 0xFF888888, 1, true)
-            .build());
+        int colorTitulo = EstiloUI.mezclar(0xFF29B6D8, 0xFF9AF7FF, pulso);
+        EstiloUI.textoSombra(rs, "TALENTOS PERMANENTES", panelX + 20, panelY + 16, colorTitulo, 2);
+        EstiloUI.textoDerecha(rs, "MONEDAS: " + jugador.getMonedas(), panelX + panelW - 20, panelY + 20, EstiloUI.ORO, 1);
+        EstiloUI.separador(rs, panelX + 16, panelY + 42, panelW - 32, EstiloUI.BORDE_SUAVE);
 
         // Lista de talentos
-        int startY = panelY + 68;
-        int itemH = 56;
+        int startY = panelY + 52;
+        int itemH = 70;
         int[] talentos = ProgresionSistema.getTalentos();
+        int itemX = panelX + 12;
+        int itemW = panelW - 24;
 
         for (int i = 0; i < ProgresionSistema.NOMBRES_TALENTOS.length; i++) {
             int itemY = startY + i * itemH;
-            if (itemY + itemH > panelY + panelH - 30) break;
+            if (itemY + itemH > panelY + panelH - 34) break;
 
             boolean seleccionado = (i == opcionSeleccionada);
             int nivel = talentos[i];
             int maxNivel = ProgresionSistema.MAX_NIVEL_TALENTO;
             int coste = ProgresionSistema.getCosteTalento(i);
+            boolean maxeado = nivel >= maxNivel;
 
             // Fondo del item
-            int bgColor = seleccionado ? 0xFF2a2a4a : 0xFF1a1a2e;
-            int bordeColor = seleccionado ? 0xFF00ffff : 0xFF333344;
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .rect(panelX + 8, itemY, panelW - 16, itemH - 4, bgColor, bordeColor)
-                .build());
+            EstiloUI.rect(rs, itemX, itemY, itemW, itemH - 6,
+                seleccionado ? EstiloUI.PANEL_SELECCION : 0xA0141424,
+                seleccionado ? EstiloUI.ACENTO : EstiloUI.BORDE_SUAVE);
+            if (seleccionado) {
+                EstiloUI.rect(rs, itemX, itemY, 4, itemH - 6, EstiloUI.ACENTO, 0);
+            }
 
             // Nombre del talento
-            String nombre = ProgresionSistema.NOMBRES_TALENTOS[i];
-            int colorNombre = seleccionado ? 0xFF00ffff : 0xFFFFFFFF;
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(nombre, panelX + 16, itemY + 4, colorNombre, 1, false)
-                .build());
+            String nombre = (seleccionado ? ">> " : "   ") + ProgresionSistema.NOMBRES_TALENTOS[i].toUpperCase();
+            EstiloUI.textoSombra(rs, nombre, itemX + 14, itemY + 6, seleccionado ? EstiloUI.BLANCO : EstiloUI.TEXTO_SUAVE, 1);
 
             // Nivel actual / max
-            String nivelStr = "Nivel " + nivel + "/" + maxNivel;
-            int colorNivel = nivel >= maxNivel ? 0xFF00ff00 : 0xFFaaaaaa;
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(nivelStr, panelX + panelW - 100, itemY + 4, colorNivel, 1, false)
-                .build());
-
-            // Coste o MAX
-            String costeStr;
-            if (nivel >= maxNivel) {
-                costeStr = "MAX";
-            } else {
-                costeStr = "Coste: " + coste + " monedas";
-            }
-            int colorCoste = (jugador.getMonedas() >= coste && nivel < maxNivel) ? 0xFFFFFF00 : 0xFF888888;
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(costeStr, panelX + 16, itemY + 20, colorCoste, 1, false)
-                .build());
+            String nivelStr = "NIVEL " + nivel + "/" + maxNivel;
+            int colorNivel = maxeado ? EstiloUI.VERDE : (seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO);
+            EstiloUI.textoDerecha(rs, nivelStr, itemX + itemW - 14, itemY + 6, colorNivel, 1);
 
             // Descripción
             String desc = ProgresionSistema.DESC_TALENTOS[i];
             if (nivel > 0) {
-                desc += " (Actual: +" + getBonusDescripcion(i, nivel) + ")";
+                desc += " (ACTUAL: " + getBonusDescripcion(i, nivel) + ")";
             }
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(desc, panelX + 16, itemY + 36, 0xFFcccccc, 1, false)
-                .build());
+            EstiloUI.texto(rs, desc, itemX + 14, itemY + 20, EstiloUI.TEXTO_SUAVE, 1);
+
+            // Coste o MAX
+            String costeStr;
+            int colorCoste;
+            if (maxeado) {
+                costeStr = "NIVEL MAXIMO ALCANZADO";
+                colorCoste = EstiloUI.VERDE;
+            } else {
+                costeStr = "COSTE: " + coste + " MONEDAS";
+                colorCoste = (jugador.getMonedas() >= coste) ? EstiloUI.ORO : EstiloUI.TEXTO_APAGADO;
+            }
+            EstiloUI.texto(rs, costeStr, itemX + 14, itemY + 34, colorCoste, 1);
 
             // Barra de progreso
-            int barW = panelW - 32;
-            int barX = panelX + 16;
-            int barY = itemY + 48;
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .rect(barX, barY, barW, 4, 0xFF333333, 0xFF00ffff)
-                .build());
-            int fillW = (int) (barW * (float) nivel / maxNivel);
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .rect(barX, barY, fillW, 4, 0xFF00aaaa, 0)
-                .build());
+            int barX = itemX + 14;
+            int barY = itemY + 50;
+            int barW = itemW - 28;
+            EstiloUI.barra(rs, barX, barY, barW, 6, (double) nivel / maxNivel,
+                EstiloUI.ACENTO, EstiloUI.ACENTO_OSCURO, 0xFF0A0A14, EstiloUI.BORDE_SUAVE);
         }
+
+        // Instrucciones
+        EstiloUI.textoCentradoSinSombra(rs,
+            "ARRIBA/ABAJO: SELECCIONAR   ENTER: SUBIR NIVEL   L/ESC: CERRAR",
+            w / 2, panelY + panelH - 22, EstiloUI.TEXTO_APAGADO, 1);
     }
 
     private String getBonusDescripcion(int index, int nivel) {
         switch (index) {
-            case 0: return "+" + nivel + " vida/seg";
-            case 1: return "+" + (nivel * 5) + "% crit, +" + (nivel * 0.25) + "x mult";
-            case 2: return "-" + (nivel * 12) + " frames dash, +" + (int)(nivel * 10) + "% dist";
-            case 3: return "+" + (nivel * 10) + "% monedas/XP";
-            case 4: return "-" + (nivel * 5) + "% daño, +" + nivel + " armadura";
+            case 0: return "+" + nivel + " VIDA/SEG";
+            case 1: return (nivel * 5) + "% CRIT, " + (nivel * 0.25) + "X MULT";
+            case 2: return "-" + (nivel * 12) + " FRAMES DASH, +" + (int)(nivel * 10) + "% DIST";
+            case 3: return "+" + (nivel * 10) + "% MONEDAS/XP";
+            case 4: return "-" + (nivel * 5) + "% DAÑO, +" + nivel + " ARMADURA";
             default: return "";
         }
-    }
-
-    @Override
-    public void entrar() {
-        // Nada especial
-    }
-
-    @Override
-    public void salir() {
-        // Nada especial
     }
 }

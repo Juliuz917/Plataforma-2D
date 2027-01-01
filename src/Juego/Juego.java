@@ -111,7 +111,9 @@ public class Juego extends Canvas implements Runnable {
         }
         ventana.setLayout(new BorderLayout());
         ventana.add(this, BorderLayout.CENTER);
-        ventana.setSize(ANCHO, ALTO);
+        // pack() ajusta el marco de la ventana para que el area de juego mida exactamente
+        // ANCHO x ALTO (sin escalado borroso); setSize incluiría los bordes en el area.
+        ventana.pack();
         ventana.setLocationRelativeTo(null);
 
         // Aplicar modo de ventana guardado (después de crear la ventana, antes de mostrarla)
@@ -232,7 +234,7 @@ public class Juego extends Canvas implements Runnable {
                             if (boundsVentana != null) {
                                 ventana.setBounds(boundsVentana);
                             } else {
-                                ventana.setSize(ANCHO, ALTO);
+                                ventana.pack();
                                 ventana.setLocationRelativeTo(null);
                             }
                             ventana.setVisible(true);
@@ -256,7 +258,7 @@ public class Juego extends Canvas implements Runnable {
                     ventana.setUndecorated(false);
                     ventana.setResizable(true);
                     if (boundsVentana != null) ventana.setBounds(boundsVentana);
-                    else { ventana.setSize(ANCHO, ALTO); ventana.setLocationRelativeTo(null); }
+                    else { ventana.pack(); ventana.setLocationRelativeTo(null); }
                     ventana.setVisible(true);
                     modoVentana = 0;
                     enPantallaCompleta = false;

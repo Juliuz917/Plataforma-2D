@@ -567,6 +567,16 @@ public class Pantalla {
         for (char c = 'a'; c <= 'z'; c++) {
             PATRONES_TEXTO[c] = PATRONES_TEXTO[Character.toUpperCase(c)];
         }
+        // Vocales acentuadas y signos español -> mismo glifo que su base
+        PATRONES_TEXTO['á'] = PATRONES_TEXTO['a']; PATRONES_TEXTO['Á'] = PATRONES_TEXTO['A'];
+        PATRONES_TEXTO['é'] = PATRONES_TEXTO['e']; PATRONES_TEXTO['É'] = PATRONES_TEXTO['E'];
+        PATRONES_TEXTO['í'] = PATRONES_TEXTO['i']; PATRONES_TEXTO['Í'] = PATRONES_TEXTO['I'];
+        PATRONES_TEXTO['ó'] = PATRONES_TEXTO['o']; PATRONES_TEXTO['Ó'] = PATRONES_TEXTO['O'];
+        PATRONES_TEXTO['ú'] = PATRONES_TEXTO['u']; PATRONES_TEXTO['Ú'] = PATRONES_TEXTO['U'];
+        PATRONES_TEXTO['ü'] = PATRONES_TEXTO['u']; PATRONES_TEXTO['Ü'] = PATRONES_TEXTO['U'];
+        PATRONES_TEXTO['ñ'] = PATRONES_TEXTO['n']; PATRONES_TEXTO['Ñ'] = PATRONES_TEXTO['N'];
+        PATRONES_TEXTO['¡'] = PATRONES_TEXTO['!']; PATRONES_TEXTO['¿'] = PATRONES_TEXTO['?'];
+        PATRONES_TEXTO['·'] = PATRONES_TEXTO['-'];
         PATRONES_TEXTO[' '] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
         PATRONES_TEXTO['.'] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x04};
         PATRONES_TEXTO[','] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x0E};
@@ -578,8 +588,8 @@ public class Pantalla {
         PATRONES_TEXTO['_'] = new int[]{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F};
         PATRONES_TEXTO['+'] = new int[]{0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00};
         PATRONES_TEXTO['='] = new int[]{0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00};
-        PATRONES_TEXTO['/'] = new int[]{0x10, 0x08, 0x04, 0x02, 0x01, 0x00, 0x00};
-        PATRONES_TEXTO['\\'] = new int[]{0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x00};
+        PATRONES_TEXTO['/'] = new int[]{0x01, 0x02, 0x04, 0x08, 0x10, 0x00, 0x00};
+        PATRONES_TEXTO['\\'] = new int[]{0x00, 0x10, 0x08, 0x04, 0x02, 0x01, 0x00};
         PATRONES_TEXTO['|'] = new int[]{0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04};
         PATRONES_TEXTO['&'] = new int[]{0x0E, 0x11, 0x0E, 0x14, 0x14, 0x15, 0x0E};
         PATRONES_TEXTO['@'] = new int[]{0x0E, 0x11, 0x11, 0x15, 0x17, 0x11, 0x0E};
@@ -593,7 +603,7 @@ public class Pantalla {
         PATRONES_TEXTO[']'] = new int[]{0x1F, 0x01, 0x01, 0x01, 0x01, 0x01, 0x1F};
         PATRONES_TEXTO['{'] = new int[]{0x0C, 0x12, 0x11, 0x11, 0x13, 0x0A, 0x06};
         PATRONES_TEXTO['}'] = new int[]{0x06, 0x0A, 0x13, 0x11, 0x11, 0x12, 0x0C};
-        PATRONES_TEXTO['<'] = new int[]{0x00, 0x02, 0x06, 0x0E, 0x06, 0x02, 0x00};
+        PATRONES_TEXTO['<'] = new int[]{0x00, 0x08, 0x0C, 0x0E, 0x0C, 0x08, 0x00};
         PATRONES_TEXTO['>'] = new int[]{0x00, 0x02, 0x06, 0x0E, 0x06, 0x02, 0x00};
         PATRONES_TEXTO['\"'] = new int[]{0x00, 0x0A, 0x0A, 0x00, 0x00, 0x00, 0x00};
         PATRONES_TEXTO['\''] = new int[]{0x00, 0x04, 0x04, 0x00, 0x00, 0x00, 0x00};
@@ -788,8 +798,10 @@ public class Pantalla {
                     }
                     g.setColor(colorFondo);
                     g.fillRect(us.x, us.y, us.w, us.h);
-                    g.setColor(colorBorde);
-                    g.drawRect(us.x, us.y, us.w - 1, us.h - 1);
+                    if (us.colorBorde != 0) {
+                        g.setColor(colorBorde);
+                        g.drawRect(us.x, us.y, us.w - 1, us.h - 1);
+                    }
                 }
             }
             

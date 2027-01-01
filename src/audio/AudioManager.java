@@ -100,6 +100,10 @@ public class AudioManager {
         this.volumenMaestro = Math.max(0f, Math.min(1f, volumen));
     }
 
+    public float getVolumenMaestro() {
+        return volumenMaestro;
+    }
+
     /**
      * Reproduce un efecto de sonido (no bloqueante).
      * Si el sonido ya está sonando, se reinicia desde el principio en un Clip distinto del pool.

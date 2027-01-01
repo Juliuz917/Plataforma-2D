@@ -1,25 +1,38 @@
 package estado;
 
 import Juego.Juego;
+import audio.AudioManager;
 import graficos.Pantalla;
-import graficos.FuenteBitmap;
+import graficos.EstiloUI;
 import graficos.RenderState;
 import control.Teclado;
 
+/**
+ * Menú de opciones del juego.
+ * Opciones: pantalla completa (borderless), sonido on/off y volumen (0-100%).
+ * Navegación: arriba/abajo selecciona, izquierda/derecha o enter ajusta, ESC vuelve.
+ */
 public class EstadoOpciones extends EstadoJuego {
-    private int tickTitulo = 0;
+    private static final String[] ETIQUETAS = {
+        "Pantalla completa", "Sonido", "Volumen", "Volver"
+    };
+    private static final int OPCION_PANTALLA = 0;
+    private static final int OPCION_SONIDO = 1;
+    private static final int OPCION_VOLUMEN = 2;
+    private static final int OPCION_VOLVER = 3;
+
+    private int opcionSeleccionada = 0;
+    private int tick = 0;
     private float brillo = 0.0f;
     private boolean brilloSubiendo = true;
-    private FuenteBitmap fuente;
 
     public EstadoOpciones(Juego juego, Teclado teclado, Pantalla pantalla) {
         super(juego, teclado, pantalla);
-        this.fuente = new FuenteBitmap(pantalla);
     }
 
     @Override
     public void actualizar() {
-        tickTitulo++;
+        tick++;
 
         // Animación de brillo pulsante para el título
         if (brilloSubiendo) {
@@ -37,8 +50,67 @@ public class EstadoOpciones extends EstadoJuego {
         }
 
         if (teclado.escapePresionado) {
-            juego.cambiarEstado(new EstadoMenu(juego, teclado, pantalla));
+            volver();
+            return;
         }
+
+        if (teclado.arribaPresionado || teclado.wPresionado) {
+            opcionSeleccionada = (opcionSeleccionada - 1 + ETIQUETAS.length) % ETIQUETAS.length;
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+        }
+        if (teclado.abajoPresionado || teclado.sPresionado) {
+            opcionSeleccionada = (opcionSeleccionada + 1) % ETIQUETAS.length;
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+        }
+
+        boolean izquierda = teclado.izquierdaPresionada;
+        boolean derecha = teclado.derechaPresionada;
+        boolean enter = teclado.enterPresionado;
+
+        if (enter || izquierda || derecha) {
+            switch (opcionSeleccionada) {
+                case OPCION_PANTALLA -> {
+                    if (enter) {
+                        Juego.getAudio().reproducir(AudioManager.SFX_COMPRA);
+                        // El cambio se aplica en el EDT de forma sincronizada con el render
+                        Juego.alternarPantallaCompleta();
+                    }
+                }
+                case OPCION_SONIDO -> {
+                    if (enter) {
+                        AudioManager audio = Juego.getAudio();
+                        boolean nuevoEstado = !audio.isHabilitado();
+                        audio.setHabilitado(nuevoEstado);
+                        if (nuevoEstado) {
+                            audio.reproducir(AudioManager.SFX_MENU);
+                        }
+                    }
+                }
+                case OPCION_VOLUMEN -> {
+                    AudioManager audio = Juego.getAudio();
+                    int pasoActual = Math.round(audio.getVolumenMaestro() * 10f);
+                    int delta = 0;
+                    if (derecha) delta = 1;
+                    else if (izquierda) delta = -1;
+                    else if (enter) delta = 1; // Enter sube 10% (vuelve a 0 al pasar 100%)
+                    int nuevoPaso = Math.floorMod(pasoActual + delta, 11); // 0..10
+                    audio.setVolumenMaestro(nuevoPaso / 10f);
+                    if (audio.isHabilitado()) {
+                        audio.reproducir(AudioManager.SFX_MENU);
+                    }
+                }
+                case OPCION_VOLVER -> {
+                    if (enter) {
+                        Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+                        volver();
+                    }
+                }
+            }
+        }
+    }
+
+    private void volver() {
+        juego.cambiarEstado(new EstadoMenu(juego, teclado, pantalla));
     }
 
     @Override
@@ -46,53 +118,84 @@ public class EstadoOpciones extends EstadoJuego {
         int w = obtenerAnchoPantalla();
         int h = obtenerAltoPantalla();
 
-        // Fondo azul oscuro degradado
-        int pulso = (int) (brillo * 20);
-        int rArriba = Math.min(0xff, 0x0a + pulso / 5);
-        int gArriba = Math.min(0xff, 0x0a + pulso / 4);
-        int bArriba = Math.min(0xff, 0x2e + pulso / 3);
-        int colorArriba = 0xFF000000 | (rArriba << 16) | (gArriba << 8) | bArriba;
-        int rAbajo = Math.min(0xff, rArriba + 0x10);
-        int gAbajo = Math.min(0xff, gArriba + 0x20);
-        int bAbajo = Math.min(0xff, bArriba + 0x30);
-        int colorAbajo = 0xFF000000 | (rAbajo << 16) | (gAbajo << 8) | bAbajo;
-        
-        rs.gradientes.add(new RenderState.GradienteSnapshot(0, 0, w, h, colorArriba, colorAbajo));
+        // Fondo azul oscuro degradado con pulso
+        float pulso = EstiloUI.pulso(tick, 0.06f);
+        int colorArriba = EstiloUI.mezclar(0xFF070B1A, 0xFF0D1634, brillo * 0.6f + pulso * 0.2f);
+        int colorAbajo = EstiloUI.mezclar(0xFF0E1836, 0xFF1A2A5E, brillo * 0.6f + pulso * 0.2f);
+        EstiloUI.fondoDegradado(rs, w, h, colorArriba, colorAbajo);
 
-        // Opciones no necesita iluminación dinámica ni post-proceso pesado
         rs.usarIluminacion = false;
         rs.usarPostProceso = false;
 
-        // Título con brillo pulsante
-        int pulsoTitulo = (int) (brillo * 40);
-        int azulTitulo = Math.min(0xff, 0x44 + pulsoTitulo);
-        int colorTitulo = 0xFF000000 | (azulTitulo << 8) | 0xff;
-        int colorSombra = 0xFF002244;
+        EstiloUI.rect(rs, 0, 0, w, 3, EstiloUI.ACENTO, 0);
+        EstiloUI.rect(rs, 0, h - 3, w, 3, EstiloUI.ACENTO_OSCURO, 0);
 
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("OPCIONES", w / 2 - 48, h / 3, colorSombra, 2, true)
-            .build());
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("OPCIONES", w / 2 - 50, h / 3 - 2, colorTitulo, 2, true)
-            .build());
+        // Título
+        int tituloY = 56;
+        int colorTitulo = EstiloUI.mezclar(0xFF29B6D8, 0xFF7DF3FF, pulso);
+        EstiloUI.textoCentrado(rs, "OPCIONES", w / 2 + 2, tituloY + 3, 0xFF000000, 2);
+        EstiloUI.textoCentrado(rs, "OPCIONES", w / 2, tituloY, colorTitulo, 2);
 
-        // Línea decorativa
-        int lineaY = h / 3 + 20;
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .rect(w / 2 - 60, lineaY, 120, 1, 0xFF00ffff, 0xFF00ffff)
-            .build());
+        // Panel principal
+        int panelW = Math.min(500, w - 60);
+        int panelH = 290;
+        int panelX = (w - panelW) / 2;
+        int panelY = 112;
+        EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.BORDE);
+        EstiloUI.separador(rs, panelX + 20, panelY + 10, panelW - 40, EstiloUI.BORDE_SUAVE);
 
-        // Información de controles
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("ESC: Volver al Menu", w / 2 - 62, h / 2, 0xFFFFFFFF, 1, true)
-            .build());
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("(Configuracion por agregar)", w / 2 - 67, h / 2 + 30, 0xFF888888, 1, true)
-            .build());
+        AudioManager audio = Juego.getAudio();
+        int rowX = panelX + 20;
+        int rowW = panelW - 40;
+        int rowH = 54;
+        int startY = panelY + 26;
 
-        // Instrucciones
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("ESC: Volver", w / 2 - 42, h - 50, 0xFF888888, 1, true)
-            .build());
+        for (int i = 0; i < ETIQUETAS.length; i++) {
+            boolean seleccionado = (i == opcionSeleccionada);
+            int y = startY + i * (rowH + 8);
+            int fondo = seleccionado ? EstiloUI.PANEL_SELECCION : 0xA0141424;
+            int borde = seleccionado ? EstiloUI.ACENTO : EstiloUI.BORDE_SUAVE;
+            EstiloUI.rect(rs, rowX, y, rowW, rowH, fondo, borde);
+            if (seleccionado) {
+                EstiloUI.rect(rs, rowX, y, 4, rowH, EstiloUI.ACENTO, 0);
+            }
+
+            int colorEtiqueta = seleccionado ? EstiloUI.BLANCO : EstiloUI.TEXTO_SUAVE;
+            String etiqueta = (seleccionado ? ">> " : "   ") + ETIQUETAS[i].toUpperCase();
+            EstiloUI.textoSombra(rs, etiqueta, rowX + 14, y + 10, colorEtiqueta, 1);
+
+            switch (i) {
+                case OPCION_PANTALLA -> {
+                    boolean completa = Juego.isPantallaCompleta();
+                    String valor = completa ? "PANTALLA COMPLETA" : "VENTANA";
+                    int colorValor = seleccionado ? (completa ? EstiloUI.VERDE : EstiloUI.ACENTO) : EstiloUI.TEXTO_APAGADO;
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, colorValor, 1);
+                    EstiloUI.texto(rs, "ENTER: CAMBIAR MODO", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                }
+                case OPCION_SONIDO -> {
+                    boolean activo = audio.isHabilitado();
+                    String valor = activo ? "ACTIVADO" : "DESACTIVADO";
+                    int colorValor = activo ? EstiloUI.VERDE : EstiloUI.ROJO;
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.texto(rs, "ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                }
+                case OPCION_VOLUMEN -> {
+                    int porcentaje = Math.round(audio.getVolumenMaestro() * 100f);
+                    EstiloUI.textoDerecha(rs, porcentaje + "%", rowX + rowW - 14, y + 10, seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO, 1);
+                    int barraX = rowX + 14;
+                    int barraY = y + 32;
+                    int barraW = rowW - 28;
+                    EstiloUI.barra(rs, barraX, barraY, barraW, 8, audio.getVolumenMaestro(),
+                        EstiloUI.ACENTO, EstiloUI.ACENTO_OSCURO, 0xFF0A0A14, EstiloUI.BORDE_SUAVE);
+                }
+                case OPCION_VOLVER -> {
+                    EstiloUI.textoDerecha(rs, "VOLVER AL MENU", rowX + rowW - 14, y + 10, EstiloUI.TEXTO_APAGADO, 1);
+                }
+            }
+        }
+
+        // Ayuda inferior
+        int ayudaY = panelY + panelH + 16;
+        EstiloUI.textoCentradoSinSombra(rs, "ARRIBA/ABAJO: NAVEGAR   IZQ/DER: AJUSTAR   ENTER: CAMBIAR   ESC: VOLVER", w / 2, ayudaY, EstiloUI.TEXTO_SUAVE, 1);
     }
 }

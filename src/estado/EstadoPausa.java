@@ -2,21 +2,20 @@ package estado;
 
 import Juego.Juego;
 import graficos.Pantalla;
-import graficos.FuenteBitmap;
+import graficos.EstiloUI;
 import graficos.RenderState;
 import control.Teclado;
+import audio.AudioManager;
 
 public class EstadoPausa extends EstadoJuego {
     private EstadoJugando estadoAnterior;
     private int opcionSeleccionada = 0;
     private String[] opciones = {"Continuar", "Menu Principal", "Salir"};
     private int tickTitulo = 0;
-    private FuenteBitmap fuente;
 
     public EstadoPausa(Juego juego, Teclado teclado, Pantalla pantalla, EstadoJugando anterior) {
         super(juego, teclado, pantalla);
         this.estadoAnterior = anterior;
-        this.fuente = new FuenteBitmap(pantalla);
     }
 
     @Override
@@ -24,15 +23,21 @@ public class EstadoPausa extends EstadoJuego {
         tickTitulo++;
 
         if (teclado.escapePresionado) {
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
             juego.cambiarEstado(estadoAnterior);
+            return;
         }
-        if (teclado.arribaPresionado) {
+        boolean arriba = teclado.arribaPresionado || teclado.wPresionado;
+        boolean abajo = teclado.abajoPresionado || teclado.sPresionado;
+        if (arriba && !abajo) {
             opcionSeleccionada = (opcionSeleccionada - 1 + opciones.length) % opciones.length;
-        }
-        if (teclado.abajoPresionado) {
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+        } else if (abajo && !arriba) {
             opcionSeleccionada = (opcionSeleccionada + 1) % opciones.length;
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
         if (teclado.enterPresionado) {
+            Juego.getAudio().reproducir(AudioManager.SFX_COMPRA);
             switch (opcionSeleccionada) {
                 case 0: juego.cambiarEstado(estadoAnterior); break;
                 case 1: juego.cambiarEstado(new EstadoMenu(juego, teclado, pantalla)); break;
@@ -50,34 +55,34 @@ public class EstadoPausa extends EstadoJuego {
 
         int w = obtenerAnchoPantalla();
         int h = obtenerAltoPantalla();
+        float pulso = EstiloUI.pulso(tickTitulo, 0.08f);
 
         // 2. Overlay semitransparente azul oscuro
-        rs.overlayColor = 0xFF000040;
-        rs.overlayAlpha = 0.55f;
+        rs.overlayColor = 0xFF000030;
+        rs.overlayAlpha = 0.62f;
 
-        // 3. Título PAUSA
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("PAUSA", w / 2 - 30, h / 3, 0xFFFFFFFF, 2, true)
-            .build());
+        // 3. Panel central
+        int panelW = 340;
+        int panelH = 238;
+        int panelX = (w - panelW) / 2;
+        int panelY = (h - panelH) / 2;
+        EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.ACENTO);
+        EstiloUI.rect(rs, panelX, panelY, panelW, 4, EstiloUI.ACENTO, 0);
 
-        // Línea decorativa
-        int lineaY = h / 3 + 15;
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .rect(w / 2 - 50, lineaY, 100, 1, 0xFFFFFFFF, 0xFFFFFFFF)
-            .build());
+        // Título PAUSA
+        EstiloUI.textoCentrado(rs, "PAUSA", w / 2 + 2, panelY + 24, 0xFF000000, 2);
+        EstiloUI.textoCentrado(rs, "PAUSA", w / 2, panelY + 22, EstiloUI.mezclar(EstiloUI.BLANCO, EstiloUI.ACENTO, pulso), 2);
+        EstiloUI.separador(rs, panelX + 24, panelY + 48, panelW - 48, EstiloUI.BORDE_SUAVE);
 
         // 4. Opciones
         for (int i = 0; i < opciones.length; i++) {
-            int color = (i == opcionSeleccionada) ? 0xFF00ff00 : 0xFFFFFFFF;
-            String prefijo = (i == opcionSeleccionada) ? ">> " : "   ";
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(prefijo + opciones[i], w / 2 - 42, h / 2 + i * 35, color, 1, true)
-                .build());
+            boolean seleccionado = (i == opcionSeleccionada);
+            int y = panelY + 74 + i * 46;
+            String texto = (seleccionado ? ">> " : "   ") + opciones[i].toUpperCase() + (seleccionado ? " <<" : "   ");
+            EstiloUI.boton(rs, texto, w / 2, y, panelW - 44, 2, seleccionado, EstiloUI.ACENTO, pulso);
         }
 
         // Instrucciones
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("ESC: Continuar  |  ARRIBA/ABAJO: Navegar  |  ENTER: Seleccionar", w / 2 - 155, h - 50, 0xFF888888, 1, true)
-            .build());
+        EstiloUI.textoCentradoSinSombra(rs, "ESC: REANUDAR", w / 2, panelY + panelH - 24, EstiloUI.TEXTO_APAGADO, 1);
     }
 }

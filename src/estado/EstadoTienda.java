@@ -4,8 +4,8 @@ import Juego.Juego;
 import entidades.Jugador;
 import control.Teclado;
 import graficos.Pantalla;
+import graficos.EstiloUI;
 import graficos.RenderState;
-import graficos.FuenteBitmap;
 import audio.AudioManager;
 
 /**
@@ -15,57 +15,58 @@ import audio.AudioManager;
 public class EstadoTienda extends EstadoJuego {
 
     private Jugador jugador;
-    private Teclado teclado;
-    private FuenteBitmap fuente;
     private int seleccion = 0; // Índice de mejora seleccionada (0-3)
     private boolean abierta = true;
     // Referencia al estado anterior (EstadoJugando) para volver al cerrar sin perder progreso
     private final EstadoJuego estadoAnterior;
+
+    // Mensaje de feedback tras comprar / intentar comprar
+    private String mensaje = "";
+    private int mensajeColor = EstiloUI.VERDE;
+    private int mensajeTimer = 0;
+    private int tick = 0;
 
     // Mejoras disponibles: nombre, descripción, precio base, incremento de precio por nivel
     private static final String[] NOMBRES = {
         "Vida Máxima", "Ataque", "Velocidad", "Recarga Ataque"
     };
     private static final String[] DESCRIPCIONES = {
-        "+20 vida máxima",
-        "+3 daño por ataque",
-        "+0.2 velocidad de movimiento",
-        "-2 frames cooldown ataque"
+        "+20 vida máxima", "+3 daño por ataque", "+0.2 velocidad de movimiento", "-2 frames cooldown ataque"
     };
     private static final int[] PRECIOS_BASE = { 50, 40, 60, 70 };
-
-    // Niveles actuales de cada mejora (sincronizados con Juego.nivelesMejoras para persistencia)
-    // Nota: nivelMejora se eliminó; ahora se usa Juego.getNivelesMejoras() directamente
+    private static final int INCREMENTO_PRECIO = 25;
 
     public EstadoTienda(Juego juego, Teclado teclado, Pantalla pantalla, Jugador jugador, EstadoJuego estadoAnterior) {
         super(juego, teclado, pantalla);
-        this.teclado = teclado;
         this.jugador = jugador;
         this.estadoAnterior = estadoAnterior;
-        this.fuente = new FuenteBitmap(pantalla);
     }
 
     @Override
     public void entrar() {
         abierta = true;
         seleccion = 0;
+        mensaje = "";
+        mensajeTimer = 0;
     }
 
     @Override
     public void actualizar() {
         if (!abierta) return;
+        tick++;
+        if (mensajeTimer > 0) {
+            mensajeTimer--;
+            if (mensajeTimer == 0) mensaje = "";
+        }
 
-        // Navegación con W/S o arriba/abajo
-        if (teclado.arribaPresionado || teclado.wPresionado || teclado.abajoPresionado || teclado.sPresionado) {
+        boolean arriba = teclado.arribaPresionado || teclado.wPresionado;
+        boolean abajo = teclado.abajoPresionado || teclado.sPresionado;
+        if (arriba && !abajo) {
+            seleccion = (seleccion - 1 + NOMBRES.length) % NOMBRES.length;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
-        }
-        if (teclado.arribaPresionado || teclado.wPresionado) {
-            seleccion--;
-            if (seleccion < 0) seleccion = 3;
-        }
-        if (teclado.abajoPresionado || teclado.sPresionado) {
-            seleccion++;
-            if (seleccion > 3) seleccion = 0;
+        } else if (abajo && !arriba) {
+            seleccion = (seleccion + 1) % NOMBRES.length;
+            Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
 
         // Comprar mejora con ESPACIO o ENTER
@@ -74,8 +75,15 @@ public class EstadoTienda extends EstadoJuego {
             if (jugador.getMonedas() >= precio) {
                 comprarMejora(seleccion);
                 Juego.getAudio().reproducir(AudioManager.SFX_COMPRA);
+                mensaje = "MEJORA APLICADA: " + NOMBRES[seleccion].toUpperCase();
+                mensajeColor = EstiloUI.VERDE;
+                mensajeTimer = 100;
             } else {
                 Juego.getAudio().reproducir(AudioManager.SFX_MENU);
+                int faltan = precio - jugador.getMonedas();
+                mensaje = "MONEDAS INSUFICIENTES (FALTAN " + faltan + ")";
+                mensajeColor = EstiloUI.ROJO;
+                mensajeTimer = 90;
             }
         }
 
@@ -92,7 +100,7 @@ public class EstadoTienda extends EstadoJuego {
 
     private static int calcularPrecio(int indice) {
         int nivelActual = Math.max(0, Juego.getNivelesMejoras()[indice]);
-        long precio = PRECIOS_BASE[indice] + (long) nivelActual * 25L;
+        long precio = PRECIOS_BASE[indice] + (long) nivelActual * INCREMENTO_PRECIO;
         return (int) Math.min(Integer.MAX_VALUE, precio);
     }
 
@@ -106,7 +114,6 @@ public class EstadoTienda extends EstadoJuego {
             niveles[indice]++;
             aplicarMejora(indice);
         }
-        // Si no hay suficientes monedas, no pasa nada (se puede añadir feedback visual)
     }
 
     private void aplicarMejora(int indice) {
@@ -129,67 +136,91 @@ public class EstadoTienda extends EstadoJuego {
 
     @Override
     public void construirRenderState(RenderState rs) {
+        int w = obtenerAnchoPantalla();
+        int h = obtenerAltoPantalla();
+        float pulso = EstiloUI.pulso(tick, 0.09f);
+
+        // Mundo de fondo congelado detrás de la tienda
+        if (estadoAnterior instanceof EstadoJugando) {
+            estadoAnterior.construirRenderState(rs);
+        } else {
+            EstiloUI.fondoDegradado(rs, w, h, 0xFF080C1A, 0xFF10183A);
+        }
         rs.usarIluminacion = false;
         rs.usarPostProceso = false;
 
-        int w = obtenerAnchoPantalla();
-        int h = obtenerAltoPantalla();
+        // Oscurecer el fondo
+        EstiloUI.rect(rs, 0, 0, w, h, 0xD0000610, 0);
 
-        // Fondo oscuro semi-transparente
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .rect(0, 0, w, h, 0xAA000000, 0xAA000000)
-            .build());
+        // Panel principal
+        int panelW = Math.min(580, w - 40);
+        int panelH = 404;
+        int panelX = (w - panelW) / 2;
+        int panelY = 98;
+        EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.ORO_OSCURO);
+        EstiloUI.rect(rs, panelX, panelY, panelW, 4, EstiloUI.ORO, 0);
 
-        // Título
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("TIENDA", w / 2 - 40, 20, 0xFFFFD700, 2, true)
-            .build());
-
-        // Monedas del jugador
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("Monedas: " + jugador.getMonedas(), w / 2 - 60, 50, 0xFFFFD700, 1, true)
-            .build());
+        // Título y monedas
+        EstiloUI.textoSombra(rs, "TIENDA", panelX + 24, panelY + 18, EstiloUI.mezclar(0xFFD4A017, 0xFFFFE066, pulso), 2);
+        EstiloUI.textoDerecha(rs, "MONEDAS: " + jugador.getMonedas(), panelX + panelW - 24, panelY + 24, EstiloUI.ORO, 1);
+        EstiloUI.separador(rs, panelX + 20, panelY + 44, panelW - 40, EstiloUI.BORDE_SUAVE);
 
         // Lista de mejoras
-        int inicioY = 100;
-        for (int i = 0; i < 4; i++) {
+        int rowX = panelX + 20;
+        int rowW = panelW - 40;
+        int rowH = 64;
+        int startY = panelY + 54;
+        int[] niveles = Juego.getNivelesMejoras();
+
+        for (int i = 0; i < NOMBRES.length; i++) {
             boolean seleccionado = (i == seleccion);
-            int colorTexto = seleccionado ? 0xFF00ffff : 0xFFFFFFFF;
-            int nivelActual = Juego.getNivelesMejoras()[i];
-            int precio = PRECIOS_BASE[i] + nivelActual * 25;
+            int y = startY + i * (rowH + 8);
+            int nivelActual = niveles[i];
+            int precio = calcularPrecio(i);
             boolean puedeComprar = jugador.getMonedas() >= precio;
-            String sufijo = puedeComprar ? "" : " (insuficiente)";
-            int colorPrecio = puedeComprar ? 0xFF00ff00 : 0xFFff4444;
 
-            int y = inicioY + i * 55;
-
-            // Fondo del ítem (resaltar seleccionado)
+            EstiloUI.rect(rs, rowX, y, rowW, rowH,
+                seleccionado ? EstiloUI.PANEL_SELECCION : 0xA0141424,
+                seleccionado ? EstiloUI.ACENTO : EstiloUI.BORDE_SUAVE);
             if (seleccionado) {
-                rs.ui.add(new RenderState.UISnapshot.Builder()
-                    .rect(40, y - 8, w - 80, 48, 0xFF2a2a2a, 0xFF444444)
-                    .build());
+                EstiloUI.rect(rs, rowX, y, 4, rowH, EstiloUI.ACENTO, 0);
             }
 
             // Nombre
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(">" + NOMBRES[i] + (seleccionado ? " <" : ""), 60, y, colorTexto, 1, false)
-                .build());
+            String nombre = (seleccionado ? ">> " : "   ") + NOMBRES[i].toUpperCase();
+            EstiloUI.textoSombra(rs, nombre, rowX + 14, y + 9, seleccionado ? EstiloUI.BLANCO : EstiloUI.TEXTO_SUAVE, 1);
 
             // Descripción
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(DESCRIPCIONES[i], 60, y + 14, 0xFFcccccc, 1, false)
-                .build());
+            EstiloUI.texto(rs, DESCRIPCIONES[i], rowX + 14, y + 26, EstiloUI.TEXTO_SUAVE, 1);
 
-            // Nivel y precio
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto("Nivel: " + nivelActual + "   Precio: " + precio + sufijo, 60, y + 28, colorPrecio, 1, false)
-                .build());
+            // Pips de nivel (5 casillas, luego "+N")
+            int pipX = rowX + 14;
+            int pipY = y + 46;
+            int pipsMostrados = Math.min(nivelActual, 5);
+            for (int p = 0; p < 5; p++) {
+                boolean lleno = p < pipsMostrados;
+                EstiloUI.rect(rs, pipX + p * 12, pipY, 8, 8, lleno ? EstiloUI.ORO : 0xFF1A1A2A, lleno ? EstiloUI.ORO_OSCURO : 0xFF303048);
+            }
+            String nivelTexto = "NIVEL " + nivelActual;
+            EstiloUI.texto(rs, nivelTexto, pipX + 5 * 12 + 4, pipY + 1, EstiloUI.TEXTO_APAGADO, 1);
+
+            // Precio
+            int colorPrecio = puedeComprar ? EstiloUI.VERDE : EstiloUI.ROJO;
+            EstiloUI.textoDerecha(rs, "PRECIO: " + precio, rowX + rowW - 14, y + 9, colorPrecio, 1);
+            String estado = puedeComprar ? "COMPRABLE" : "INSUFICIENTE";
+            EstiloUI.textoDerecha(rs, estado, rowX + rowW - 14, y + 26, puedeComprar ? EstiloUI.VERDE : EstiloUI.TEXTO_APAGADO, 1);
+        }
+
+        // Mensaje de feedback
+        if (mensajeTimer > 0 && !mensaje.isEmpty()) {
+            int alpha = Math.min(255, mensajeTimer * 6);
+            EstiloUI.textoCentradoSinSombra(rs, mensaje, w / 2, startY + 4 * (rowH + 8) + 2,
+                EstiloUI.conAlpha(mensajeColor, alpha / 255f), 1);
         }
 
         // Instrucciones
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("W/S: Seleccionar   ESPACIO/ENTER: Comprar   ESC/T: Cerrar", w / 2 - 150, h - 30, 0xFFcccccc, 1, true)
-            .build());
+        EstiloUI.textoCentradoSinSombra(rs, "W/S: SELECCIONAR   ESPACIO/ENTER: COMPRAR   ESC/T: CERRAR",
+            w / 2, panelY + panelH - 22, EstiloUI.TEXTO_APAGADO, 1);
     }
 
     @Override

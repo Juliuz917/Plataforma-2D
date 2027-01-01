@@ -2,7 +2,7 @@ package estado;
 
 import Juego.Juego;
 import graficos.Pantalla;
-import graficos.FuenteBitmap;
+import graficos.EstiloUI;
 import graficos.RenderState;
 import control.Teclado;
 import audio.AudioManager;
@@ -13,11 +13,9 @@ public class EstadoMenu extends EstadoJuego {
     private int tickTitulo = 0;
     private float brilloTitulo = 0.0f;
     private boolean brilloSubiendo = true;
-    private FuenteBitmap fuente;
 
     public EstadoMenu(Juego juego, Teclado teclado, Pantalla pantalla) {
         super(juego, teclado, pantalla);
-        this.fuente = new FuenteBitmap(pantalla);
     }
 
     @Override
@@ -63,55 +61,55 @@ public class EstadoMenu extends EstadoJuego {
         int w = obtenerAnchoPantalla();
         int h = obtenerAltoPantalla();
 
-        // Fondo degradado animado (azul oscuro profundo)
-        int pulso = (int) (brilloTitulo * 20);
-        int rBase = Math.min(0xff, 0x0a + pulso / 3);
-        int gBase = Math.min(0xff, 0x0a + pulso / 2);
-        int bBase = Math.min(0xff, 0x2e + pulso);
-        int colorArriba = 0xFF000000 | (rBase << 16) | (gBase << 8) | bBase;
-        int rAbajo = Math.min(0xff, rBase + 0x10);
-        int gAbajo = Math.min(0xff, gBase + 0x20);
-        int bAbajo = Math.min(0xff, bBase + 0x30);
-        int colorAbajo = 0xFF000000 | (rAbajo << 16) | (gAbajo << 8) | bAbajo;
-        
-        rs.gradientes.add(new RenderState.GradienteSnapshot(0, 0, w, h, colorArriba, colorAbajo));
+        // Fondo degradado azul profundo con pulso lento
+        float pulso = EstiloUI.pulso(tickTitulo, 0.06f);
+        int colorArriba = EstiloUI.mezclar(0xFF070B1A, 0xFF0D1634, brilloTitulo * 0.6f + pulso * 0.2f);
+        int colorAbajo = EstiloUI.mezclar(0xFF0E1836, 0xFF1A2A5E, brilloTitulo * 0.6f + pulso * 0.2f);
+        EstiloUI.fondoDegradado(rs, w, h, colorArriba, colorAbajo);
 
-        // El menú no necesita iluminación dinámica ni post-proceso pesado
+        // Los menús no necesitan iluminación dinámica ni post-proceso pesado
         rs.usarIluminacion = false;
         rs.usarPostProceso = false;
 
-        // Título con efecto de brillo pulsante
-        int colorTitulo = 0xFFFFD700;
-        int colorSombra = 0xFF1A1200;
+        // Bandas decorativas de los bordes superior e inferior
+        EstiloUI.rect(rs, 0, 0, w, 3, EstiloUI.ACENTO, 0);
+        EstiloUI.rect(rs, 0, h - 3, w, 3, EstiloUI.ACENTO_OSCURO, 0);
 
-        int tituloY = Math.max(70, h / 4);
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("DUNGEONS & RAIDS", w / 2, tituloY, colorSombra, 3, true)
-            .build());
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("DUNGEONS & RAIDS", w / 2 - 2, tituloY - 2, colorTitulo, 3, true)
-            .build());
+        // Título con sombra y brillo pulsante
+        int tituloY = 84;
+        int colorTitulo = EstiloUI.mezclar(0xFFC8961E, 0xFFFFE066, pulso);
+        EstiloUI.textoCentrado(rs, "DUNGEONS & RAIDS", w / 2 + 3, tituloY + 4, 0xFF000000, 3);
+        EstiloUI.textoCentrado(rs, "DUNGEONS & RAIDS", w / 2, tituloY, colorTitulo, 3);
 
-        int lineaY = tituloY + 32;
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .rect(w / 2 - 150, lineaY, 300, 2, 0xFFD700, 0xFFD700)
-            .build());
+        // Subtítulo
+        EstiloUI.textoCentradoSinSombra(rs, "PLATAFORMA 2D DE ACCION Y SUPERVIVENCIA", w / 2, tituloY + 35, EstiloUI.TEXTO_SUAVE, 1);
 
-        int menuY = h / 2 - 35;
+        // Separador decorativo con rombo central
+        int sepY = tituloY + 54;
+        EstiloUI.separador(rs, w / 2 - 170, sepY, 336, 0xFF2E3A5E);
+        EstiloUI.rect(rs, w / 2 - 4, sepY - 3, 9, 7, EstiloUI.ACENTO, 0);
+
+        // Panel de opciones
+        int panelW = 290;
+        int panelH = 138;
+        int panelX = (w - panelW) / 2;
+        int panelY = 224;
+        EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.BORDE);
+
         for (int i = 0; i < opciones.length; i++) {
-            int color = (i == opcionSeleccionada) ? 0xFF00FF00 : 0xFFFFFFFF;
-            String texto = (i == opcionSeleccionada) ? ">> " + opciones[i].toUpperCase() + " <<" : opciones[i].toUpperCase();
-            rs.ui.add(new RenderState.UISnapshot.Builder()
-                .texto(texto, w / 2, menuY + i * 42, color, 2, true)
-                .build());
+            boolean seleccionado = (i == opcionSeleccionada);
+            int y = panelY + 22 + i * 40;
+            String texto = (seleccionado ? ">> " : "   ") + opciones[i].toUpperCase() + (seleccionado ? " <<" : "   ");
+            EstiloUI.boton(rs, texto, w / 2, y, panelW - 24, 2, seleccionado, EstiloUI.ACENTO, pulso);
         }
 
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("ARRIBA / ABAJO: Navegar", w / 2, h - 90, 0xFFBBBBBB, 1, true)
-            .build());
-        rs.ui.add(new RenderState.UISnapshot.Builder()
-            .texto("ENTER: Seleccionar", w / 2, h - 58, 0xFFBBBBBB, 1, true)
-            .build());
+        // Panel de ayuda inferior
+        int infoY = h - 74;
+        EstiloUI.panel(rs, w / 2 - 250, infoY, 500, 50, 0xB0101020, EstiloUI.BORDE_SUAVE);
+        EstiloUI.textoCentradoSinSombra(rs, "ARRIBA/ABAJO O W/S: NAVEGAR    ENTER: SELECCIONAR", w / 2, infoY + 12, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.textoCentradoSinSombra(rs, "F11: PANTALLA COMPLETA", w / 2, infoY + 28, EstiloUI.TEXTO_APAGADO, 1);
 
+        // Versión en la esquina
+        EstiloUI.texto(rs, "V2.0", w - 38, h - 16, EstiloUI.TEXTO_APAGADO, 1);
     }
 }
