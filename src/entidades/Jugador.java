@@ -7,6 +7,7 @@ import graficos.Sprite;
 import niveles.Nivel;
 import audio.AudioManager;
 import Juego.Juego;
+import progresion.ProgresionSistema;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,6 +78,14 @@ public class Jugador extends Entidad {
     // Animación suave: tiempo del último frame para bobbing
     private long ultimoTiempoAnimacion = 0;
 
+    // Bonificaciones de talentos permanentes
+    private double bonusCriticoProb = 0.0;
+    private int bonusCriticoMult = 0;
+    private int bonusDashCooldownRed = 0;
+    private double bonusDashDist = 0.0;
+    private double reduccionDañoTalento = 0.0;
+    private int armaduraTalento = 0;
+
     public Jugador(double x, double y, Sprite sprite, Teclado teclado) {
         super(x, y, sprite);
         this.teclado = teclado;
@@ -122,10 +131,11 @@ public class Jugador extends Entidad {
         // Dash con Shift (si está disponible y no en cooldown)
         if (teclado.shiftPresionado && tickDash == 0 && (dx != 0 || dy != 0)) {
             dashActivo = true;
-            tickDash = COOLDOWN_DASH;
+            tickDash = getCooldownDashEfectivo();
             historialDash.clear();
-            dx *= 2.5;
-            dy *= 2.5;
+            double dashMult = getDistanciaDashEfectiva();
+            dx *= dashMult;
+            dy *= dashMult;
             // Pequeña invencibilidad durante el dash
             tickInvencibilidad = 10;
             Juego.getAudio().reproducir(AudioManager.SFX_DASH);
@@ -318,8 +328,8 @@ public class Jugador extends Entidad {
                 double dist = Math.sqrt((ex - cx) * (ex - cx) + (ey - cy) * (ey - cy));
 
                 if (dist < RANGO_ATAQUE_GIRATORIO) {
-                    boolean esCritico = Math.random() < PROBABILIDAD_CRITICO;
-                    int danio = esCritico ? DAÑO_ATAQUE_GIRATORIO * MULTIPLICADOR_CRITICO : DAÑO_ATAQUE_GIRATORIO;
+                    boolean esCritico = Math.random() < getProbabilidadCritico();
+                    int danio = esCritico ? DAÑO_ATAQUE_GIRATORIO * getMultiplicadorCritico() : DAÑO_ATAQUE_GIRATORIO;
 
                     // Knockback radial desde el jugador, aplicado en la misma llamada que el daño.
                     double kx = ex - cx;
@@ -407,8 +417,8 @@ public class Jugador extends Entidad {
                 double dist = Math.sqrt((ex - ataqueX) * (ex - ataqueX) + (ey - ataqueY) * (ey - ataqueY));
 
                 if (dist < rango) {
-                    boolean esCritico = Math.random() < PROBABILIDAD_CRITICO;
-                    int danioFinal = esCritico ? danio * MULTIPLICADOR_CRITICO : danio;
+                    boolean esCritico = Math.random() < getProbabilidadCritico();
+                    int danioFinal = esCritico ? danio * getMultiplicadorCritico() : danio;
                     // Calcular dirección del knockback desde el jugador hacia el enemigo
                     double kx = ex - cx;
                     double ky = ey - cy;
@@ -445,7 +455,12 @@ public class Jugador extends Entidad {
     public void recibirDanio(int cantidad) {
         if (tickInvencibilidad > 0) return; // Ignorar daño durante invencibilidad
 
-        vida -= cantidad;
+        // Aplicar reducción de daño por talento
+        double reduccion = getReduccionDañoTalento();
+        int armadura = getArmaduraTalento();
+        int dañoFinal = (int) Math.max(1, cantidad * (1.0 - reduccion) - armadura);
+
+        vida -= dañoFinal;
         if (vida < 0) vida = 0;
         tickInvencibilidad = DURACION_INVENCIBILIDAD;
 
@@ -468,7 +483,7 @@ public class Jugador extends Entidad {
                 nivelRef.agregarEntidad(p);
             }
         }
-        System.out.println("¡Jugador recibió daño! Vida: " + vida);
+        System.out.println("¡Jugador recibió daño! Daño: " + cantidad + " -> " + dañoFinal + " (red:" + (int)(reduccion*100) + "%, arm:" + armadura + ") Vida: " + vida);
         Juego.getAudio().reproducir(AudioManager.SFX_DAÑO_JUGADOR);
     }
 
@@ -561,6 +576,10 @@ public class Jugador extends Entidad {
         if (this.monedas < 0) this.monedas = 0;
     }
     public void agregarMoneda(int cantidad) {
+        if (cantidad > 0) {
+            ProgresionSistema.sumarMonedas(cantidad);
+            ProgresionSistema.progresarMision(3, cantidad); // Tipo 3 = recolectar monedas
+        }
         monedas += cantidad;
         if (monedas < 0) monedas = 0;
         if (cantidad > 0 && emisorParticulas != null) {
@@ -570,6 +589,23 @@ public class Jugador extends Entidad {
         }
         if (cantidad > 0) {
             Juego.getAudio().reproducir(AudioManager.SFX_MONEDA);
+        }
+    }
+
+    public void addExperiencia(int cantidad) {
+        if (cantidad > 0) {
+            ProgresionSistema.sumarXP(cantidad);
+        }
+        experiencia += cantidad;
+        while (experiencia >= expParaSiguienteNivel) {
+            experiencia -= expParaSiguienteNivel;
+            nivel++;
+            expParaSiguienteNivel = (int) (expParaSiguienteNivel * 1.5);
+            vidaMaxima += 10;
+            vida = vidaMaxima;
+            ataque += 2;
+            System.out.println("¡SUBISTE DE NIVEL! Nivel: " + nivel);
+            Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
         }
     }
 
@@ -634,6 +670,29 @@ public class Jugador extends Entidad {
         if (this.cooldownReduccion < 0) this.cooldownReduccion = 0;
     }
 
+    // --- Bonificaciones de talentos permanentes ---
+    public void setBonusCritico(double prob, int mult) {
+        this.bonusCriticoProb = prob;
+        this.bonusCriticoMult = mult;
+    }
+
+    public void setBonusDash(int cooldownRed, double distBonus) {
+        this.bonusDashCooldownRed = cooldownRed;
+        this.bonusDashDist = distBonus;
+    }
+
+    public void setResistencia(double reduccionDaño, int armadura) {
+        this.reduccionDañoTalento = reduccionDaño;
+        this.armaduraTalento = armadura;
+    }
+
+    public double getProbabilidadCritico() { return PROBABILIDAD_CRITICO + bonusCriticoProb; }
+    public int getMultiplicadorCritico() { return MULTIPLICADOR_CRITICO + bonusCriticoMult; }
+    public int getCooldownDashEfectivo() { return Math.max(10, COOLDOWN_DASH - bonusDashCooldownRed); }
+    public double getDistanciaDashEfectiva() { return 2.5 * (1.0 + bonusDashDist); }
+    public double getReduccionDañoTalento() { return reduccionDañoTalento; }
+    public int getArmaduraTalento() { return armaduraTalento; }
+
     // --- Power-ups ---
     public void aplicarPowerUpVelocidad(float multiplicador, int duracionFrames) {
         velocidad = velocidadBase * multiplicador;
@@ -666,10 +725,6 @@ public class Jugador extends Entidad {
     public int getTickAtaqueGiratorio() { return tickAtaqueGiratorio; }
     public int getCooldownAtaqueGiratorio() { return COOLDOWN_ATAQUE_GIRATORIO; }
     public int getRangoAtaqueGiratorio() { return RANGO_ATAQUE_GIRATORIO; }
-
-    // --- Críticos ---
-    public double getProbabilidadCritico() { return PROBABILIDAD_CRITICO; }
-    public int getMultiplicadorCritico() { return MULTIPLICADOR_CRITICO; }
 
     @Override
     public void renderizar(Pantalla pantalla) {

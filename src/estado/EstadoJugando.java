@@ -12,6 +12,9 @@ import graficos.RenderState;
 import control.Teclado;
 import niveles.Nivel;
 import audio.AudioManager;
+import progresion.ProgresionSistema;
+import java.awt.event.KeyEvent;
+import java.util.Random;
 
 public class EstadoJugando extends EstadoJuego {
     private Nivel nivel;
@@ -41,9 +44,15 @@ public class EstadoJugando extends EstadoJuego {
         jugador.setY(nivel.getAlto() * Nivel.LADO_TILE / 2.0);
         vidaPrevia = jugador.getVida();
         
+        // Aplicar talentos permanentes al jugador
+        ProgresionSistema.aplicarTalentosAJugador(jugador);
+        
         // Inicializar cámara centrada en jugador
         camXSuave = jugador.getX() - obtenerAnchoPantalla() / 2.0;
         camYSuave = jugador.getY() - obtenerAltoPantalla() / 2.0;
+        
+        // Inicializar misión si no hay
+        ProgresionSistema.obtenerMisionActual();
     }
 
     @Override
@@ -55,6 +64,11 @@ public class EstadoJugando extends EstadoJuego {
         // Abrir tienda con tecla T (mantener progreso del nivel)
         if (teclado.tPresionado) {
             juego.cambiarEstado(new EstadoTienda(juego, teclado, pantalla, jugador, this));
+        }
+
+        // Abrir menú de talentos con tecla L
+        if (teclado.estaPresionado(KeyEvent.VK_L)) {
+            juego.cambiarEstado(new EstadoTalentos(juego, teclado, pantalla, jugador, this));
         }
 
         // Actualizar jugador (movimiento, ataque, animación)
@@ -100,6 +114,20 @@ public class EstadoJugando extends EstadoJuego {
             Juego.getAudio().reproducir(AudioManager.SFX_DAÑO_JUGADOR);
         }
         vidaPrevia = jugador.getVida();
+
+        // Actualizar progresión: oleada máxima
+        ProgresionSistema.actualizarOleadaMaxima(nivel.getOleadaActual());
+
+        // Verificar si se completó la misión
+        if (ProgresionSistema.misionEstaCompletada()) {
+            ProgresionSistema.Mision m = ProgresionSistema.obtenerMisionActual();
+            jugador.agregarMoneda(m.recompensaMonedas);
+            jugador.addExperiencia(m.recompensaXP);
+            ProgresionSistema.nuevaMisionOleada();
+        }
+
+        // Verificar logros
+        ProgresionSistema.verificarLogros();
 
         if (jugador.getVida() <= 0) {
             juego.cambiarEstado(new EstadoGameOver(juego, teclado, pantalla));

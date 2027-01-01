@@ -16,6 +16,7 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import progresion.ProgresionSistema;
 
 public class Nivel {
     public static final int LADO_TILE = 32;
@@ -343,14 +344,26 @@ public class Nivel {
             if (e.estaEliminado()) {
                 entidades.remove(i);
                 if (e instanceof Enemigo) {
-                    enemigos.remove((Enemigo) e);
+                    Enemigo enemigo = (Enemigo) e;
+                    enemigos.remove(enemigo);
+                    // Progresión: enemigo eliminado
+                    ProgresionSistema.sumarEnemigoEliminado();
+                    ProgresionSistema.progresarMision(0, 1); // Tipo 0 = eliminar enemigos
+                    // Progresión por tipo específico
+                    if (enemigo.getTipo() == Enemigo.TipoEnemigo.EXPLOSIVO) {
+                        ProgresionSistema.progresarMision(0, 1); // Cuenta para misión de explosivos
+                    } else if (enemigo.getTipo() == Enemigo.TipoEnemigo.ESPECTRO) {
+                        ProgresionSistema.progresarMision(0, 1); // Cuenta para misión de espectros
+                    } else if (enemigo.getTipo() == Enemigo.TipoEnemigo.SILVANO) {
+                        ProgresionSistema.progresarMision(0, 1); // Cuenta para misión de silvanos
+                    }
                     // Soltar moneda al derrotar enemigo (más probabilidad para jefe)
-                    boolean esJefe = ((Enemigo) e).esJefe();
-                    boolean esDorado = ((Enemigo) e).getTipo() == Enemigo.TipoEnemigo.SLIME_DORADO;
-                    soltarMoneda(e.getX(), e.getY(), esJefe, esDorado);
+                    boolean esJefe = enemigo.esJefe();
+                    boolean esDorado = enemigo.getTipo() == Enemigo.TipoEnemigo.SLIME_DORADO;
+                    soltarMoneda(enemigo.getX(), enemigo.getY(), esJefe, esDorado);
                     // Orbe de vida ocasional para jefe
                     if (esJefe && random.nextDouble() < 0.7) {
-                        soltarVidaOrb(e.getX(), e.getY());
+                        soltarVidaOrb(enemigo.getX(), enemigo.getY());
                     }
                 }
             } else if (e instanceof Proyectil) {

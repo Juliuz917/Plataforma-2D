@@ -1,0 +1,403 @@
+package progresion;
+
+import java.io.*;
+import java.util.*;
+
+/**
+ * Sistema central de progresión: misiones, logros y talentos permanentes.
+ * Persiste entre partidas (igual que mejoras de tienda).
+ */
+public class ProgresionSistema {
+
+    // Archivo de guardado de progresión
+    private static final String ARCHIVO = System.getProperty("user.home") + File.separator + ".dungeonsraids_progresion.properties";
+
+    // Claves de propiedades
+    private static final String KEY_TALENTOS = "talentos";
+    private static final String KEY_LOGROS_DESBLOQUEADOS = "logrosDesbloqueados";
+    private static final String KEY_MISION_ACTUAL = "misionActual";
+    private static final String KEY_MISION_PROGRESO = "misionProgreso";
+    private static final String KEY_MISION_COMPLETADA = "misionCompletada";
+    private static final String KEY_OLEADA_MAXIMA = "oleadaMaxima";
+    private static final String KEY_ENEMIGOS_ELIMINADOS_TOTAL = "enemigosEliminadosTotal";
+    private static final String KEY_DAÑO_INFLIGIDO_TOTAL = "dañoInfligidoTotal";
+    private static final String KEY_DAÑO_RECIBIDO_TOTAL = "dañoRecibidoTotal";
+    private static final String KEY_MONEDAS_GANADAS_TOTAL = "monedasGanadasTotal";
+    private static final String KEY_XP_GANADA_TOTAL = "xpGanadaTotal";
+
+    // Talentos permanentes (índice = nivel del talento, 0 = no desbloqueado)
+    // 0: Regeneración de vida, 1: Crítico mejorado, 2: Dash mejorado, 3: Aura de oro, 4: Resistencia elemental
+    private static int[] talentos = new int[5];
+
+    // Logros desbloqueados (bitmask)
+    private static int logrosDesbloqueados = 0;
+
+    // Misión actual
+    private static int misionActual = -1;
+    private static int misionProgreso = 0;
+    private static boolean misionCompletada = false;
+
+    // Estadísticas globales
+    private static int oleadaMaxima = 0;
+    private static long enemigosEliminadosTotal = 0;
+    private static long dañoInfligidoTotal = 0;
+    private static long dañoRecibidoTotal = 0;
+    private static long monedasGanadasTotal = 0;
+    private static long xpGanadaTotal = 0;
+
+    // Definición de talentos
+    public static final String[] NOMBRES_TALENTOS = {
+        "Regeneración Vital",      // +1 vida/seg (máx 5)
+        "Ojo Crítico",             // +5% prob crítico, +0.25x mult (máx 5)
+        "Maestro del Dash",        // -0.2s cooldown, +0.5x distancia (máx 5)
+        "Aura de la Riqueza",      // +10% monedas, +5% orbes XP (máx 5)
+        "Piel Endurecida"          // -5% daño recibido, +1 armadura (máx 5)
+    };
+
+    public static final String[] DESC_TALENTOS = {
+        "Regeneras vida lentamente fuera de combate.",
+        "Aumentas probabilidad y daño de golpes críticos.",
+        "Reduces cooldown y aumentas distancia del dash.",
+        "Ganas más monedas y orbes de experiencia de los enemigos.",
+        "Reduces daño recibido y ganas armadura base."
+    };
+
+    public static final int[] COSTES_TALENTOS_BASE = { 10, 15, 15, 20, 25 };
+    public static final int MAX_NIVEL_TALENTO = 5;
+
+    // Definición de logros
+    public enum Logro {
+        PRIMERA_SANGRE(0, "Primera Sangre", "Elimina a tu primer enemigo", 1),
+        CAZADOR_NOVATO(1, "Cazador Novato", "Elimina 50 enemigos", 50),
+        CAZADOR_VETERANO(2, "Cazador Veterano", "Elimina 500 enemigos", 500),
+        CAZADOR_LEYENDA(3, "Cazador de Leyenda", "Elimina 5000 enemigos", 5000),
+        SOBREVIVIENTE(4, "Superviviente", "Alcanza la oleada 10", 10),
+        VETERANO_DE_GUERRA(5, "Veterano de Guerra", "Alcanza la oleada 25", 25),
+        MAESTRO_DEL_TIEMPO(6, "Maestro del Tiempo", "Alcanza la oleada 50", 50),
+        RECOLECTOR(7, "Recolector", "Acumula 1000 monedas en total", 1000),
+        MILLONARIO(8, "Millonario", "Acumula 10000 monedas en total", 10000),
+        GOLPE_CRITICO(9, "Golpe Crítico", "Realiza 10 golpes críticos", 10),
+        ASESINO_SILENCIOSO(10, "Asesino Silencioso", "Realiza 100 golpes críticos", 100),
+        TANK(11, "Tanque", "Recibe 1000 de daño en total", 1000),
+        INVENCIBLE(12, "Invencible", "Completa la oleada 5 sin recibir daño", 5);
+
+        public final int bit;
+        public final String nombre;
+        public final String descripcion;
+        public final int objetivo;
+
+        Logro(int bit, String nombre, String descripcion, int objetivo) {
+            this.bit = bit;
+            this.nombre = nombre;
+            this.descripcion = descripcion;
+            this.objetivo = objetivo;
+        }
+
+        public boolean estaDesbloqueado() {
+            return (logrosDesbloqueados & (1 << bit)) != 0;
+        }
+
+        public static void desbloquear(Logro logro) {
+            logrosDesbloqueados |= (1 << logro.bit);
+        }
+    }
+
+    // Definición de misiones (rotan cada oleada)
+    public static class Mision {
+        public final int id;
+        public final String nombre;
+        public final String descripcion;
+        public final int tipo; // 0=eliminar tipo, 1=alcanzar oleada, 2=sin daño, 3=recolectar, 4=críticos
+        public final int objetivo;
+        public final int recompensaMonedas;
+        public final int recompensaXP;
+
+        public Mision(int id, String nombre, String descripcion, int tipo, int objetivo, int monedas, int xp) {
+            this.id = id;
+            this.nombre = nombre;
+            this.descripcion = descripcion;
+            this.tipo = tipo;
+            this.objetivo = objetivo;
+            this.recompensaMonedas = monedas;
+            this.recompensaXP = xp;
+        }
+    }
+
+    private static final Mision[] MISIONES = {
+        new Mision(0, "Limpieza", "Elimina 10 slimes verdes", 0, 10, 25, 50),
+        new Mision(1, "Cazador de Rojos", "Elimina 5 slimes rojos", 0, 5, 30, 60),
+        new Mision(2, "Sin Rasguños", "Completa la oleada sin recibir daño", 2, 1, 50, 100),
+        new Mision(3, "Recolector", "Recoge 20 monedas en una oleada", 3, 20, 40, 80),
+        new Mision(4, "Ojo Clínico", "Realiza 3 golpes críticos", 4, 3, 35, 70),
+        new Mision(5, "Especialista", "Elimina 3 enemigos explosivos", 0, 3, 45, 90),
+        new Mision(6, "Fantasma", "Elimina 2 espectros", 0, 2, 50, 100),
+        new Mision(7, "Guardián del Bosque", "Elimina 5 silvanos", 0, 5, 40, 80),
+        new Mision(8, "Maestro de Oleadas", "Alcanza la oleada 15", 1, 15, 100, 200),
+        new Mision(9, "Destructor", "Inflige 5000 de daño en una oleada", 5, 5000, 75, 150),
+    };
+
+    // Inicialización: cargar al inicio
+    static {
+        cargar();
+    }
+
+    // ==================== MISIONES ====================
+
+    /** Obtiene la misión actual (o asigna una nueva aleatoria si no hay). */
+    public static Mision obtenerMisionActual() {
+        if (misionActual < 0 || misionActual >= MISIONES.length) {
+            misionActual = new Random().nextInt(MISIONES.length);
+            misionProgreso = 0;
+            misionCompletada = false;
+        }
+        return MISIONES[misionActual];
+    }
+
+    /** Reinicia la misión para la siguiente oleada. */
+    public static void nuevaMisionOleada() {
+        Mision actual = obtenerMisionActual();
+        // 50% chance de mantener, 50% de cambiar
+        if (new Random().nextBoolean()) {
+            int nueva;
+            do {
+                nueva = new Random().nextInt(MISIONES.length);
+            } while (nueva == misionActual);
+            misionActual = nueva;
+        }
+        misionProgreso = 0;
+        misionCompletada = false;
+        guardar();
+    }
+
+    /** Avanza progreso de la misión actual según tipo. */
+    public static void progresarMision(int tipo, int cantidad) {
+        if (misionCompletada || misionActual < 0) return;
+        Mision m = MISIONES[misionActual];
+        if (m.tipo == tipo) {
+            misionProgreso += cantidad;
+            if (misionProgreso >= m.objetivo) {
+                completarMision();
+            }
+            guardar();
+        }
+    }
+
+    /** Marca misión como completada y otorga recompensa. */
+    public static void completarMision() {
+        if (misionCompletada) return;
+        Mision m = MISIONES[misionActual];
+        misionCompletada = true;
+        // Recompensas se aplican externamente (en EstadoJugando)
+        System.out.println("¡Misión completada: " + m.nombre + "! +" + m.recompensaMonedas + " monedas, +" + m.recompensaXP + " XP");
+        guardar();
+    }
+
+    public static boolean misionEstaCompletada() { return misionCompletada; }
+    public static int getMisionProgreso() { return misionProgreso; }
+    public static int getMisionObjetivo() { return MISIONES[misionActual].objetivo; }
+
+    // ==================== LOGROS ====================
+
+    public static void verificarLogros() {
+        // Eliminar enemigos
+        if (enemigosEliminadosTotal >= Logro.CAZADOR_NOVATO.objetivo) Logro.desbloquear(Logro.CAZADOR_NOVATO);
+        if (enemigosEliminadosTotal >= Logro.CAZADOR_VETERANO.objetivo) Logro.desbloquear(Logro.CAZADOR_VETERANO);
+        if (enemigosEliminadosTotal >= Logro.CAZADOR_LEYENDA.objetivo) Logro.desbloquear(Logro.CAZADOR_LEYENDA);
+
+        // Oleadas
+        if (oleadaMaxima >= Logro.SOBREVIVIENTE.objetivo) Logro.desbloquear(Logro.SOBREVIVIENTE);
+        if (oleadaMaxima >= Logro.VETERANO_DE_GUERRA.objetivo) Logro.desbloquear(Logro.VETERANO_DE_GUERRA);
+        if (oleadaMaxima >= Logro.MAESTRO_DEL_TIEMPO.objetivo) Logro.desbloquear(Logro.MAESTRO_DEL_TIEMPO);
+
+        // Monedas
+        if (monedasGanadasTotal >= Logro.RECOLECTOR.objetivo) Logro.desbloquear(Logro.RECOLECTOR);
+        if (monedasGanadasTotal >= Logro.MILLONARIO.objetivo) Logro.desbloquear(Logro.MILLONARIO);
+
+        guardar();
+    }
+
+    public static void sumarEnemigoEliminado() {
+        enemigosEliminadosTotal++;
+        // Primera sangre se desbloquea al primer enemigo
+        if (enemigosEliminadosTotal == 1) Logro.desbloquear(Logro.PRIMERA_SANGRE);
+    }
+
+    public static void sumarDañoInfligido(int cantidad) {
+        dañoInfligidoTotal += cantidad;
+        // Verificar logro Destructor (5000 daño en una oleada se verifica en Nivel)
+    }
+
+    public static void sumarDañoRecibido(int cantidad) {
+        dañoRecibidoTotal += cantidad;
+        if (dañoRecibidoTotal >= Logro.TANK.objetivo) Logro.desbloquear(Logro.TANK);
+    }
+
+    public static void sumarMonedas(int cantidad) {
+        monedasGanadasTotal += cantidad;
+        verificarLogros();
+    }
+
+    public static void sumarXP(int cantidad) {
+        xpGanadaTotal += cantidad;
+    }
+
+    public static void actualizarOleadaMaxima(int oleada) {
+        if (oleada > oleadaMaxima) {
+            oleadaMaxima = oleada;
+            verificarLogros();
+        }
+    }
+
+    public static void registrarCritico() {
+        // Se llama desde Jugador al hacer crítico
+        // Contador interno para logros de críticos
+        // Nota: necesitaríamos un contador persistente; por ahora simple
+    }
+
+    // ==================== TALENTOS ====================
+
+    /** Obtiene el nivel actual de un talento (0-5). */
+    public static int getNivelTalento(int index) {
+        if (index >= 0 && index < talentos.length) return talentos[index];
+        return 0;
+    }
+
+    /** Sube un nivel de talento si hay puntos suficientes. Devuelve true si subió. */
+    public static boolean subirTalento(int index, int puntosDisponibles) {
+        if (index < 0 || index >= talentos.length) return false;
+        if (talentos[index] >= MAX_NIVEL_TALENTO) return false;
+        int coste = COSTES_TALENTOS_BASE[index] * (talentos[index] + 1);
+        if (puntosDisponibles < coste) return false;
+        talentos[index]++;
+        guardar();
+        return true;
+    }
+
+    /** Obtiene el coste para subir un talento. */
+    public static int getCosteTalento(int index) {
+        if (index < 0 || index >= talentos.length) return Integer.MAX_VALUE;
+        if (talentos[index] >= MAX_NIVEL_TALENTO) return 0;
+        return COSTES_TALENTOS_BASE[index] * (talentos[index] + 1);
+    }
+
+    /** Aplica efectos de talentos al jugador al iniciar/spawnear. */
+    public static void aplicarTalentosAJugador(entidades.Jugador jugador) {
+        // Talento 0: Regeneración (se maneja en Jugador.actualizar)
+        // Talento 1: Crítico
+        if (talentos[1] > 0) {
+            double bonusProb = talentos[1] * 0.05; // +5% por nivel
+            int bonusMult = talentos[1] / 2; // +0.25x por 2 niveles (aprox)
+            jugador.setBonusCritico(bonusProb, bonusMult);
+        }
+        // Talento 2: Dash
+        if (talentos[2] > 0) {
+            int reduccionCooldown = talentos[2] * 12; // -12 frames (0.2s) por nivel
+            double bonusDistancia = talentos[2] * 0.1; // +10% distancia
+            jugador.setBonusDash(reduccionCooldown, bonusDistancia);
+        }
+        // Talento 3: Aura de oro (se aplica en Nivel al dropear)
+        // Talento 4: Resistencia
+        if (talentos[4] > 0) {
+            double reduccionDaño = talentos[4] * 0.05; // -5% por nivel
+            int armadura = talentos[4]; // +1 armadura por nivel
+            jugador.setResistencia(reduccionDaño, armadura);
+        }
+    }
+
+    public static int[] getTalentos() { return Arrays.copyOf(talentos, talentos.length); }
+    public static int getLogrosDesbloqueados() { return logrosDesbloqueados; }
+
+    // ==================== PERSISTENCIA ====================
+
+    public static synchronized void guardar() {
+        Properties props = new Properties();
+        // Talentos como string "0,1,0,2,0"
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < talentos.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(talentos[i]);
+        }
+        props.setProperty(KEY_TALENTOS, sb.toString());
+        props.setProperty(KEY_LOGROS_DESBLOQUEADOS, String.valueOf(logrosDesbloqueados));
+        props.setProperty(KEY_MISION_ACTUAL, String.valueOf(misionActual));
+        props.setProperty(KEY_MISION_PROGRESO, String.valueOf(misionProgreso));
+        props.setProperty(KEY_MISION_COMPLETADA, String.valueOf(misionCompletada));
+        props.setProperty(KEY_OLEADA_MAXIMA, String.valueOf(oleadaMaxima));
+        props.setProperty(KEY_ENEMIGOS_ELIMINADOS_TOTAL, String.valueOf(enemigosEliminadosTotal));
+        props.setProperty(KEY_DAÑO_INFLIGIDO_TOTAL, String.valueOf(dañoInfligidoTotal));
+        props.setProperty(KEY_DAÑO_RECIBIDO_TOTAL, String.valueOf(dañoRecibidoTotal));
+        props.setProperty(KEY_MONEDAS_GANADAS_TOTAL, String.valueOf(monedasGanadasTotal));
+        props.setProperty(KEY_XP_GANADA_TOTAL, String.valueOf(xpGanadaTotal));
+
+        File destino = new File(ARCHIVO);
+        File temporal = new File(ARCHIVO + ".tmp");
+        try (FileOutputStream fos = new FileOutputStream(temporal)) {
+            props.store(fos, "Dungeons & Raids - Progresión");
+            fos.flush();
+            fos.getFD().sync();
+        } catch (IOException e) {
+            System.err.println("No se pudo guardar progresión temporal: " + e.getMessage());
+            temporal.delete();
+            return;
+        }
+        try {
+            java.nio.file.Files.move(temporal.toPath(), destino.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            System.out.println("Progresión guardada en: " + ARCHIVO);
+        } catch (IOException e) {
+            System.err.println("No se pudo finalizar guardado de progresión: " + e.getMessage());
+            temporal.delete();
+        }
+    }
+
+    public static synchronized void cargar() {
+        File archivo = new File(ARCHIVO);
+        if (!archivo.exists()) {
+            System.out.println("No hay archivo de progresión. Iniciando nuevo.");
+            return;
+        }
+        Properties props = new Properties();
+        try (FileInputStream fis = new FileInputStream(ARCHIVO)) {
+            props.load(fis);
+        } catch (IOException e) {
+            System.err.println("No se pudo leer progresión: " + e.getMessage());
+            return;
+        }
+        try {
+            // Talentos
+            String talentosStr = props.getProperty(KEY_TALENTOS, "0,0,0,0,0");
+            String[] partes = talentosStr.split(",");
+            for (int i = 0; i < Math.min(partes.length, talentos.length); i++) {
+                talentos[i] = Math.max(0, Math.min(MAX_NIVEL_TALENTO, Integer.parseInt(partes[i])));
+            }
+            logrosDesbloqueados = Integer.parseInt(props.getProperty(KEY_LOGROS_DESBLOQUEADOS, "0"));
+            misionActual = Integer.parseInt(props.getProperty(KEY_MISION_ACTUAL, "-1"));
+            misionProgreso = Integer.parseInt(props.getProperty(KEY_MISION_PROGRESO, "0"));
+            misionCompletada = Boolean.parseBoolean(props.getProperty(KEY_MISION_COMPLETADA, "false"));
+            oleadaMaxima = Integer.parseInt(props.getProperty(KEY_OLEADA_MAXIMA, "0"));
+            enemigosEliminadosTotal = Long.parseLong(props.getProperty(KEY_ENEMIGOS_ELIMINADOS_TOTAL, "0"));
+            dañoInfligidoTotal = Long.parseLong(props.getProperty(KEY_DAÑO_INFLIGIDO_TOTAL, "0"));
+            dañoRecibidoTotal = Long.parseLong(props.getProperty(KEY_DAÑO_RECIBIDO_TOTAL, "0"));
+            monedasGanadasTotal = Long.parseLong(props.getProperty(KEY_MONEDAS_GANADAS_TOTAL, "0"));
+            xpGanadaTotal = Long.parseLong(props.getProperty(KEY_XP_GANADA_TOTAL, "0"));
+            System.out.println("Progresión cargada: talentos=" + Arrays.toString(talentos) + ", oleadaMax=" + oleadaMaxima);
+        } catch (NumberFormatException e) {
+            System.err.println("Archivo de progresión corrupto: " + e.getMessage());
+        }
+    }
+
+    public static void reiniciar() {
+        Arrays.fill(talentos, 0);
+        logrosDesbloqueados = 0;
+        misionActual = -1;
+        misionProgreso = 0;
+        misionCompletada = false;
+        oleadaMaxima = 0;
+        enemigosEliminadosTotal = 0;
+        dañoInfligidoTotal = 0;
+        dañoRecibidoTotal = 0;
+        monedasGanadasTotal = 0;
+        xpGanadaTotal = 0;
+        guardar();
+    }
+}
