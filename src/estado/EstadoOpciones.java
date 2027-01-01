@@ -184,23 +184,25 @@ public class EstadoOpciones extends EstadoJuego {
         EstiloUI.textoCentrado(rs, "OPCIONES", w / 2 + 2, tituloY + 3, 0xFF000000, 2);
         EstiloUI.textoCentrado(rs, "OPCIONES", w / 2, tituloY, colorTitulo, 2);
 
-        // Panel principal
+        // Panel principal (compacto: 8 filas caben dentro de la ventana)
         int panelW = Math.min(500, w - 60);
-        int panelH = 520;
+        int rowH = 44;
+        int rowGap = 4;
+        int startOffset = 22;
+        int panelH = startOffset + ETIQUETAS.length * (rowH + rowGap) + 8;
         int panelX = (w - panelW) / 2;
-        int panelY = 112 + desliz;
+        int panelY = 100 + desliz;
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.BORDE);
-        EstiloUI.separador(rs, panelX + 20, panelY + 10, panelW - 40, EstiloUI.BORDE_SUAVE);
+        EstiloUI.separador(rs, panelX + 20, panelY + 6, panelW - 40, EstiloUI.BORDE_SUAVE);
 
         AudioManager audio = Juego.getAudio();
         int rowX = panelX + 20;
         int rowW = panelW - 40;
-        int rowH = 54;
-        int startY = panelY + 26;
+        int startY = panelY + startOffset;
 
         for (int i = 0; i < ETIQUETAS.length; i++) {
             boolean seleccionado = (i == opcionSeleccionada);
-            int y = startY + i * (rowH + 8);
+            int y = startY + i * (rowH + rowGap);
             int fondo = seleccionado ? EstiloUI.PANEL_SELECCION : 0xA0141424;
             int borde = seleccionado ? EstiloUI.ACENTO : EstiloUI.BORDE_SUAVE;
             EstiloUI.rect(rs, rowX, y, rowW, rowH, fondo, borde);
@@ -210,28 +212,28 @@ public class EstadoOpciones extends EstadoJuego {
 
             int colorEtiqueta = seleccionado ? EstiloUI.BLANCO : EstiloUI.TEXTO_SUAVE;
             String etiqueta = (seleccionado ? ">> " : "   ") + ETIQUETAS[i].toUpperCase();
-            EstiloUI.textoSombra(rs, etiqueta, rowX + 14, y + 10, colorEtiqueta, 1);
+            EstiloUI.textoSombra(rs, etiqueta, rowX + 14, y + 6, colorEtiqueta, 1);
 
             switch (i) {
                 case OPCION_PANTALLA -> {
                     boolean completa = Juego.isPantallaCompleta();
                     String valor = completa ? "PANTALLA COMPLETA" : "VENTANA";
                     int colorValor = seleccionado ? (completa ? EstiloUI.VERDE : EstiloUI.ACENTO) : EstiloUI.TEXTO_APAGADO;
-                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, colorValor, 1);
-                    EstiloUI.texto(rs, "ENTER: CAMBIAR MODO", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 6, colorValor, 1);
+                    EstiloUI.texto(rs, "ENTER: CAMBIAR MODO", rowX + 14, y + 24, EstiloUI.TEXTO_APAGADO, 1);
                 }
                 case OPCION_SONIDO -> {
                     boolean activo = audio.isHabilitado();
                     String valor = activo ? "ACTIVADO" : "DESACTIVADO";
                     int colorValor = activo ? EstiloUI.VERDE : EstiloUI.ROJO;
-                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
-                    EstiloUI.texto(rs, "ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 6, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.texto(rs, "ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 24, EstiloUI.TEXTO_APAGADO, 1);
                 }
                 case OPCION_VOLUMEN -> {
                     int porcentaje = Math.round(audio.getVolumenMaestro() * 100f);
-                    EstiloUI.textoDerecha(rs, porcentaje + "%", rowX + rowW - 14, y + 10, seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, porcentaje + "%", rowX + rowW - 14, y + 6, seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO, 1);
                     int barraX = rowX + 14;
-                    int barraY = y + 32;
+                    int barraY = y + 24;
                     int barraW = rowW - 28;
                     EstiloUI.barra(rs, barraX, barraY, barraW, 8, audio.getVolumenMaestro(),
                         EstiloUI.ACENTO, EstiloUI.ACENTO_OSCURO, 0xFF0A0A14, EstiloUI.BORDE_SUAVE);
@@ -240,32 +242,32 @@ public class EstadoOpciones extends EstadoJuego {
                     String[] valores = { "BAJA", "MEDIA", "ALTA" };
                     String valor = valores[Juego.getCalidadParticulas()];
                     int colorValor = seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO;
-                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, colorValor, 1);
-                    EstiloUI.texto(rs, "IZQ/DER: CAMBIAR CALIDAD", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 6, colorValor, 1);
+                    EstiloUI.texto(rs, "IZQ/DER: CAMBIAR CALIDAD", rowX + 14, y + 24, EstiloUI.TEXTO_APAGADO, 1);
                 }
                 case OPCION_POST_PROCESO -> {
                     boolean activo = Juego.isPostProceso();
                     String valor = activo ? "ACTIVADO" : "DESACTIVADO";
                     int colorValor = activo ? EstiloUI.VERDE : EstiloUI.ROJO;
-                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
-                    EstiloUI.texto(rs, "IZQ/DER/ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 6, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.texto(rs, "IZQ/DER/ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 24, EstiloUI.TEXTO_APAGADO, 1);
                 }
                 case OPCION_LIMITE_FPS -> {
                     String[] valores = { "60 FPS", "120 FPS", "144 FPS", "SIN LÍMITE" };
                     String valor = valores[Juego.getLimiteFPS()];
                     int colorValor = seleccionado ? EstiloUI.ACENTO : EstiloUI.TEXTO_APAGADO;
-                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, colorValor, 1);
-                    EstiloUI.texto(rs, "IZQ/DER/ENTER: CAMBIAR LÍMITE", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 6, colorValor, 1);
+                    EstiloUI.texto(rs, "IZQ/DER/ENTER: CAMBIAR LÍMITE", rowX + 14, y + 24, EstiloUI.TEXTO_APAGADO, 1);
                 }
                 case OPCION_VSYNC -> {
                     boolean activo = Juego.isVSync();
                     String valor = activo ? "ACTIVADO" : "DESACTIVADO";
                     int colorValor = activo ? EstiloUI.VERDE : EstiloUI.ROJO;
-                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 10, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
-                    EstiloUI.texto(rs, "IZQ/DER/ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 34, EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, valor, rowX + rowW - 14, y + 6, seleccionado ? colorValor : EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.texto(rs, "IZQ/DER/ENTER: ACTIVAR / DESACTIVAR", rowX + 14, y + 24, EstiloUI.TEXTO_APAGADO, 1);
                 }
                 case OPCION_VOLVER -> {
-                    EstiloUI.textoDerecha(rs, "VOLVER AL MENU", rowX + rowW - 14, y + 10, EstiloUI.TEXTO_APAGADO, 1);
+                    EstiloUI.textoDerecha(rs, "VOLVER AL MENU", rowX + rowW - 14, y + 6, EstiloUI.TEXTO_APAGADO, 1);
                 }
             }
         }
