@@ -61,9 +61,6 @@ public class EstadoJugando extends EstadoJuego {
         // Nota: pantalla.actualizarFrame() se llama desde RenderThread, no aquí
         jugador.actualizar();
 
-        // Actualizar posición de la luz del jugador para que lo siga
-        pantalla.actualizarLuzJugador((float) jugador.getX(), (float) jugador.getY());
-
         // Actualizar nivel (entidades, colisiones, oleadas)
         nivel.actualizar();
 

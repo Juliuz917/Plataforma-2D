@@ -29,6 +29,10 @@ public class Nivel {
     public static final int TILE_MURO = 5;
     public static final int TILE_LAVA = 6;
     public static final int TILE_ARBUSTO = 7; // Decorativo, no sólido
+    public static final int TILE_ARENA = 8;   // Desierto - solo visual
+    public static final int TILE_LAVA_DAÑO = 9; // Lava que daña al jugador
+    public static final int TILE_HIELO = 10;  // Hielo - resbaladizo
+    public static final int TILE_BOSQUE = 11; // Suelo de bosque - solo visual
 
     private int ancho, alto;
     private int[] tiles;
@@ -56,6 +60,14 @@ public class Nivel {
     // Arbustos decorativos (posiciones en píxeles del mundo)
     private List<int[]> arbustos;
 
+    // Biomas (regiones rectangulares del mapa con diferentes tipos de suelo)
+    private List<int[]> biomas; // [x, y, w, h, tipoBioma] en tiles
+    private static final int BIOMA_CESPED = 0;
+    private static final int BIOMA_ARENA = 1;
+    private static final int BIOMA_LAVA = 2;
+    private static final int BIOMA_HIELO = 3;
+    private static final int BIOMA_BOSQUE = 4;
+
     // Sprites para tiles
     private Sprite spriteCesped;
     private Sprite spriteAgua;
@@ -74,10 +86,12 @@ public class Nivel {
         this.enemigos = new ArrayList<>();
         this.proyectiles = new ArrayList<>();
         this.arbustos = new ArrayList<>();
+        this.biomas = new ArrayList<>();
         this.random = new Random();
 
         cargarSprites();
         generarNivel();
+        generarBiomas();
         iniciarOleada(1);
     }
 
@@ -208,6 +222,65 @@ public class Nivel {
     }
 
     /**
+     * Genera regiones de bioma en el mapa (desierto, lava, hielo, bosque).
+     * Cada bioma es un área rectangular donde los tiles cambian de tipo.
+     * El área segura central no se ve afectada.
+     */
+    private void generarBiomas() {
+        int cx = ancho / 2;
+        int cy = alto / 2;
+        int radioSeguro = 10;
+
+        // Bioma 1: Desierto (arena) - área grande en la parte inferior derecha
+        aplicarBioma(cx + 12, cy + 12, 20, 15, BIOMA_ARENA, cx, cy, radioSeguro);
+
+        // Bioma 2: Lava - área pequeña en la parte superior izquierda
+        aplicarBioma(cx - 18, cy - 18, 8, 6, BIOMA_LAVA, cx, cy, radioSeguro);
+
+        // Bioma 3: Hielo - área pequeña en la parte superior derecha
+        aplicarBioma(cx + 12, cy - 18, 8, 6, BIOMA_HIELO, cx, cy, radioSeguro);
+
+        // Bioma 4: Bosque - área grande en la parte inferior izquierda
+        aplicarBioma(cx - 18, cy + 12, 20, 15, BIOMA_BOSQUE, cx, cy, radioSeguro);
+    }
+
+    /**
+     * Aplica un tipo de bioma a una región rectangular, evitando el área segura central.
+     */
+    private void aplicarBioma(int startX, int startY, int w, int h, int tipoBioma, int cx, int cy, int radioSeguro) {
+        for (int y = startY; y < startY + h; y++) {
+            for (int x = startX; x < startX + w; x++) {
+                if (x < 0 || x >= ancho || y < 0 || y >= alto) continue;
+                // No afectar el área segura central
+                int dx = x - cx;
+                int dy = y - cy;
+                if (dx * dx + dy * dy <= radioSeguro * radioSeguro) continue;
+
+                int tileActual = tiles[x + y * ancho];
+                // No reemplazar muros ni agua con biomas
+                if (tileActual == TILE_MURO || tileActual == TILE_AGUA) continue;
+
+                switch (tipoBioma) {
+                    case BIOMA_ARENA:
+                        tiles[x + y * ancho] = TILE_ARENA;
+                        break;
+                    case BIOMA_LAVA:
+                        tiles[x + y * ancho] = TILE_LAVA_DAÑO;
+                        break;
+                    case BIOMA_HIELO:
+                        tiles[x + y * ancho] = TILE_HIELO;
+                        break;
+                    case BIOMA_BOSQUE:
+                        tiles[x + y * ancho] = TILE_BOSQUE;
+                        break;
+                }
+            }
+        }
+        // Registrar el bioma para renderizado
+        biomas.add(new int[]{startX, startY, w, h, tipoBioma});
+    }
+
+    /**
      * Inicia una nueva oleada de enemigos.
      */
     public void iniciarOleada(int numeroOleada) {
@@ -277,11 +350,15 @@ public class Nivel {
                 }
             } else {
                 e.actualizar();
-                resolverColisionTiles(e);
 
                 // Decrementar cooldown de disparo para arqueros
                 if (e instanceof Enemigo) {
                     ((Enemigo) e).decrementarCooldownDisparo();
+                }
+
+                // ESPECTRO no colisiona con tiles (atraviesa paredes)
+                if (!(e instanceof Enemigo && ((Enemigo) e).atraviesaParedes())) {
+                    resolverColisionTiles(e);
                 }
 
                 // Si es arquero, disparar proyectil ocasionalmente
@@ -309,6 +386,16 @@ public class Nivel {
 
         // --- Colisión jugador-tiles ---
         resolverColisionTiles(jugador);
+
+        // --- Daño por lava al jugador ---
+        int tileX = jugador.getTileX();
+        int tileY = jugador.getTileY();
+        if (getTile(tileX, tileY) == TILE_LAVA_DAÑO && !jugador.estaInvencible()) {
+            jugador.recibirDanio(2); // 2 daño por frame sobre lava
+            if (emisorParticulas != null) {
+                emisorParticulas.emitirImpacto((float) jugador.getX(), (float) jugador.getY(), 2);
+            }
+        }
     }
 
     private void spawnEnemigoOleada() {
@@ -345,6 +432,10 @@ public class Nivel {
 
         Sprite spriteEnemigo;
         switch (tipo) {
+            case VENENOSO: spriteEnemigo = Sprite.enemigoVenenoso; break;
+            case EXPLOSIVO: spriteEnemigo = Sprite.enemigoExplosivo; break;
+            case ESPECTRO: spriteEnemigo = Sprite.enemigoEspectro; break;
+            case SILVANO: spriteEnemigo = Sprite.enemigoSilvano; break;
             case SLIME_ROJO: spriteEnemigo = Sprite.enemigoRojo; break;
             case SLIME_NEGRO: spriteEnemigo = Sprite.enemigo; break;
             case SLIME_AZUL: spriteEnemigo = Sprite.enemigoRapido; break;
@@ -497,8 +588,9 @@ public class Nivel {
     }
 
     public boolean esSolido(int tile) {
-        return tile == TILE_AGUA || tile == TILE_PIEDRA || tile == TILE_ARBOL || tile == TILE_MURO || tile == TILE_LAVA;
+        return tile == TILE_AGUA || tile == TILE_PIEDRA || tile == TILE_ARBOL || tile == TILE_MURO || tile == TILE_LAVA || tile == TILE_LAVA_DAÑO;
         // TILE_ARBUSTO no es sólido: se puede caminar sobre él
+        // TILE_ARENA y TILE_HIELO y TILE_BOSQUE no son sólidos: solo visuales
     }
 
     public void renderizar(graficos.Pantalla pantalla) {
@@ -547,15 +639,16 @@ public class Nivel {
 
     private Sprite obtenerSpriteTile(int tile, int tx, int ty) {
         switch (tile) {
-            case TILE_CESPED:
-                // Por ahora usamos solo el césped base para evitar el efecto mosaico
-                // hasta verificar la hoja de sprites completa.
-                return spriteCesped;
+            case TILE_CESPED: return spriteCesped;
             case TILE_AGUA: return spriteAgua;
             case TILE_PIEDRA: return spritePiedra;
             case TILE_ARBOL: return spriteArbol;
             case TILE_MURO: return spriteMuro;
             case TILE_LAVA: return spriteLava;
+            case TILE_LAVA_DAÑO: return spriteLava;
+            case TILE_ARENA: return Sprite.arena;
+            case TILE_HIELO: return Sprite.hieloTile;
+            case TILE_BOSQUE: return Sprite.bosqueSuelo;
             case TILE_ARBUSTO: return spriteArbusto;
             default: return spriteCesped;
         }
@@ -573,10 +666,27 @@ public class Nivel {
     public Jugador getJugador() { return jugador; }
 
     public int getOleadaActual() { return oleadaActual; }
+    public int getEnemigosMaximosOleada() { return enemigosMaximosOleada; }
     public boolean isOleadaActiva() { return oleadaActiva; }
 
     // Añadir entidad dinámicamente (orbes XP, partículas, etc.)
     public void agregarEntidad(Entidad e) {
+        entidades.add(e);
+    }
+
+    /**
+     * Añade un proyectil (disparo de arquero o jefe) al nivel.
+     */
+    public void agregarProyectil(Proyectil p) {
+        proyectiles.add(p);
+        entidades.add(p);
+    }
+
+    /**
+     * Añade un enemigo secuaz (invocado por el jefe en fase 3) al nivel.
+     */
+    public void agregarEnemigoSecuaz(Enemigo e) {
+        enemigos.add(e);
         entidades.add(e);
     }
 

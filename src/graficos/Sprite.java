@@ -47,6 +47,11 @@ public final class Sprite {
     public static Sprite arbol;
     public static Sprite arbusto; // Arbusto decorativo
     public static Sprite muro;
+    public static Sprite arena;           // Tile de desierto
+    public static Sprite lavaTile;        // Tile de lava (daña al jugador)
+    public static Sprite hieloTile;       // Tile de hielo (resbaladizo)
+    public static Sprite bosqueSuelo;     // Suelo de bosque
+    public static Sprite cactus;          // Decoración de desierto
     public static Sprite cespedProgramatico;
     public static Sprite jugador;
     public static Sprite jugadorAtacando;
@@ -60,6 +65,10 @@ public final class Sprite {
     public static Sprite enemigoTanque; // Slime gris grueso
     public static Sprite jefe;         // Jefe final (más grande, corona)
     public static Sprite enemigoDorado; // Slime dorado raro, da muchas monedas
+    public static Sprite enemigoVenenoso; // Slime venenoso (deja veneno al morir)
+    public static Sprite enemigoExplosivo; // Slime explosivo (explota al morir)
+    public static Sprite enemigoEspectro;  // Espectro (atraviesa paredes)
+    public static Sprite enemigoSilvano;   // Silvano (se cura en césped)
     public static Sprite corazon;
     public static Sprite moneda;
     public static Sprite xpOrb;
@@ -84,6 +93,11 @@ public final class Sprite {
         arbol = crearArbol(32);
         arbusto = crearArbusto(32);
         muro = crearMuro(32);
+        arena = crearArena(32);
+        lavaTile = crearLavaTile(32);
+        hieloTile = crearHieloTile(32);
+        bosqueSuelo = crearBosqueSuelo(32);
+        cactus = crearCactus(32);
         cespedProgramatico = crearCesped(32);
         sombraSprite = crearSombra(32);
         estela = crearEstela(32, 0xFFFFFF);
@@ -99,6 +113,10 @@ public final class Sprite {
         enemigoTanque = crearEnemigoTanque(32, 0x888888); // Slime gris grueso
         jefe = crearJefe(48, 0xAA00AA); // Jefe morado más grande
         enemigoDorado = crearEnemigoDorado(32, 0xFFD700); // Slime dorado raro
+        enemigoVenenoso = crearEnemigoVenenoso(32, 0x00AA00); // Slime venenoso verde
+        enemigoExplosivo = crearEnemigoExplosivo(32, 0xAA0000); // Slime explosivo rojo
+        enemigoEspectro = crearEnemigoEspectro(32, 0xAA00AA); // Espectro púrpura
+        enemigoSilvano = crearEnemigoSilvano(32, 0x4CAF50); // Silvano verde bosque
         flechaProyectil = crearFlechaProyectil(8, 0xFF5500); // Flecha naranja para arquero
         corazon = crearCorazon(32);
         moneda = crearMoneda(32);
@@ -1509,4 +1527,373 @@ public final class Sprite {
 
         return s;
     }
+
+    // ========================================================================
+    // NUEVOS SPRITES DE BIOMES (desierto, lava, hielo, bosque)
+    // ========================================================================
+
+    private static Sprite crearArena(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        // Base arena con variación de color
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int ruido = ((x * 11 + y * 17) % 13) - 6;
+                int r = Math.max(180, Math.min(230, 210 + ruido));
+                int g = Math.max(160, Math.min(200, 180 + ruido));
+                int b = Math.max(80, Math.min(140, 110 + ruido));
+                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        // Bordes ligeramente más oscuros
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float edgeDist = Math.min(Math.min(x, lado - 1 - x), Math.min(y, lado - 1 - y));
+                if (edgeDist < 2) {
+                    float t = edgeDist / 2.0f;
+                    int idx = x + y * lado;
+                    int r = (s.pixeles[idx] >> 16) & 0xFF;
+                    int g = (s.pixeles[idx] >> 8) & 0xFF;
+                    int b = s.pixeles[idx] & 0xFF;
+                    r = (int) (r * t + 40 * (1 - t));
+                    g = (int) (g * t + 30 * (1 - t));
+                    b = (int) (b * t + 10 * (1 - t));
+                    s.pixeles[idx] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearLavaTile(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        // Base roja/naranja de lava
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int ruido = ((x * 7 + y * 11) % 9) - 4;
+                int r = Math.max(120, Math.min(220, 170 + ruido));
+                int g = Math.max(0, Math.min(80, 40 + ruido / 2));
+                int b = 0;
+                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        // Manchas más brillantes (lava fundida)
+        for (int i = 0; i < 8; i++) {
+            int mx = (i * 13 + 3) % (lado - 4) + 2;
+            int my = (i * 7 + 5) % (lado - 4) + 2;
+            int idx = mx + my * lado;
+            s.pixeles[idx] = 0xFFFF4400;
+            if (mx + 1 < lado) s.pixeles[idx + 1] = 0xFFFF6600;
+            if (my + 1 < lado) s.pixeles[idx + lado] = 0xFFFF2200;
+        }
+        return s;
+    }
+
+    private static Sprite crearHieloTile(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        // Base azul claro de hielo
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int ruido = ((x * 5 + y * 9) % 7) - 3;
+                int brillo = Math.max(180, Math.min(240, 220 + ruido));
+                s.pixeles[x + y * lado] = 0xFF000000 | (brillo << 16) | ((brillo + 20) << 8) | Math.min(255, brillo + 40);
+            }
+        }
+        // Grietas de hielo
+        for (int i = 0; i < 6; i++) {
+            int gx = (i * 11 + 1) % (lado - 2) + 1;
+            int gy = (i * 7 + 3) % (lado - 2) + 1;
+            if (gx >= 0 && gx < lado && gy >= 0 && gy < lado) {
+                s.pixeles[gx + gy * lado] = 0xFFBBBBFF;
+                if (gx + 1 < lado) s.pixeles[gx + 1 + gy * lado] = 0xFF9999EE;
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearBosqueSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        // Base marrón-verdosa (hojas caídas sobre tierra)
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float n1 = (float) Math.sin(x * 0.3f + y * 0.1f) * 0.5f + 0.5f;
+                float n2 = (float) Math.cos(x * 0.15f - y * 0.2f) * 0.5f + 0.5f;
+                float mezcla = (n1 * 0.6f + n2 * 0.4f);
+                int r = Math.max(60, Math.min(120, 90 + (int) (mezcla * 40) - 10));
+                int g = Math.max(40, Math.min(90, 60 + (int) (mezcla * 30) - 5));
+                int b = Math.max(10, Math.min(50, 30 + (int) (mezcla * 20) - 3));
+                int ruido = ((x * 29 + y * 41) & 11) - 5;
+                r = Math.max(40, Math.min(130, r + ruido));
+                g = Math.max(30, Math.min(100, g + ruido));
+                b = Math.max(5, Math.min(60, b + ruido / 2));
+                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        // Detalles de hojas y ramitas
+        for (int i = 0; i < 15; i++) {
+            int lx = (i * 23 + 7) % (lado - 4) + 2;
+            int ly = (i * 19 + 11) % (lado - 4) + 2;
+            int idx = lx + ly * lado;
+            int hojaColor = (i % 3 == 0) ? 0xFF8D6E63 : (i % 3 == 1) ? 0xFFA1887F : 0xFF5D4037;
+            s.pixeles[idx] = hojaColor;
+            if (lx + 1 < lado) s.pixeles[idx + 1] = hojaColor == 0xFF5D4037 ? 0xFF3E2723 : hojaColor;
+        }
+        return s;
+    }
+
+    private static Sprite crearCactus(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0; // Transparente
+
+        int cx = lado / 2;
+        int cy = lado / 2 + 2;
+
+        // Tallo principal del cactus
+        for (int y = cy - 10; y <= cy + 10; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    float t = (y - (cy - 10)) / 20.0f;
+                    int g = (int) (80 + 40 * (1 - t));
+                    int r = Math.max(0, 60 - (int) (20 * t));
+                    int b = Math.max(0, 40 - (int) (10 * t));
+                    s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        // Brazos del cactus (derecho e izquierdo)
+        for (int y = cy - 6; y <= cy - 2; y++) {
+            // Brazo izquierdo
+            for (int x = cx - 7; x <= cx - 3; x++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    s.pixeles[x + y * lado] = 0xFF4CAF50;
+                }
+            }
+            // Brazo derecho
+            for (int x = cx + 3; x <= cx + 7; x++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    s.pixeles[x + y * lado] = 0xFF4CAF50;
+                }
+            }
+        }
+        // Espinas (puntos oscuros)
+        for (int i = 0; i < 12; i++) {
+            int sx = cx + (i * 5) % 7 - 3;
+            int sy = cy - 8 + (i * 3) % 17;
+            if (sx >= 0 && sx < lado && sy >= 0 && sy < lado) {
+                s.pixeles[sx + sy * lado] = 0xFF2E7D32;
+            }
+        }
+        return s;
+    }
+
+    // ========================================================================
+    // NUEVOS SPRITES DE ENEMIGOS
+    // ========================================================================
+
+    private static Sprite crearEnemigoVenenoso(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 12;
+
+        // Cuerpo verde venenoso
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 40);
+                        int bg = Math.max(0, cg - 40);
+                        int bb = Math.max(0, cb - 40);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Gotas de veneno (verdes más oscuros) goteando
+        for (int i = 0; i < 5; i++) {
+            int gx = cx - 4 + i * 2;
+            int gy = cy + 8 + i;
+            if (gx >= 0 && gx < lado && gy >= 0 && gy < lado) {
+                s.pixeles[gx + gy * lado] = 0xFF006600;
+                if (gy + 1 < lado) s.pixeles[gx + (gy + 1) * lado] = 0xFF004400;
+            }
+        }
+        // Ojos venenosos (amarillos brillantes)
+        s.pixeles[(cx-3) + (cy-4)*lado] = 0xFFFFFF00;
+        s.pixeles[(cx+3) + (cy-4)*lado] = 0xFFFFFF00;
+        s.pixeles[(cx-2) + (cy-4)*lado] = 0xFF000000;
+        s.pixeles[(cx+4) + (cy-4)*lado] = 0xFF000000;
+        return s;
+    }
+
+    private static Sprite crearEnemigoExplosivo(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 13;
+
+        // Cuerpo rojo explosivo
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 30);
+                        int bg = Math.max(0, cg - 30);
+                        int bb = Math.max(0, cb - 30);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Mecha en la parte superior (gris oscuro)
+        for (int y = cy - 12; y <= cy - 8; y++) {
+            for (int x = cx - 2; x <= cx + 2; x++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    s.pixeles[x + y * lado] = 0xFF444444;
+                }
+            }
+        }
+        // Ojos blancos amenazantes
+        s.pixeles[(cx-4) + (cy-4)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx+4) + (cy-4)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx-3) + (cy-4)*lado] = 0xFF000000;
+        s.pixeles[(cx+5) + (cy-4)*lado] = 0xFF000000;
+        // Boca de dinamita (línea negra)
+        for (int dx = -3; dx <= 3; dx++) {
+            int bx = cx + dx;
+            int by = cy + 4;
+            if (bx >= 0 && bx < lado && by >= 0 && by < lado) {
+                s.pixeles[bx + by*lado] = 0xFF111111;
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearEnemigoEspectro(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2 + 1;
+        int radio = 11;
+
+        // Cuerpo espectral (púrpura translúcido)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int a = (int) (180 * (1.0f - dist * 0.3f)); // Más translúcido
+                        s.pixeles[px + py * lado] = (a << 24) | (cr << 16) | (cg << 8) | cb;
+                    }
+                }
+            }
+        }
+        // Ojos espectrales (blancos brillantes, sin pupila)
+        s.pixeles[(cx-3) + (cy-3)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx+3) + (cy-3)*lado] = 0xFFFFFFFF;
+        // Aura espectral alrededor
+        for (int y = -radio - 3; y <= radio + 3; y++) {
+            for (int x = -radio - 3; x <= radio + 3; x++) {
+                if (x*x + y*y > radio*radio && x*x + y*y <= (radio+3)*(radio+3)) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / (radio + 3.0f);
+                        int a = (int) (60 * (1.0f - dist));
+                        if (a > 0) {
+                            int idx = px + py * lado;
+                            int currA = (s.pixeles[idx] >> 24) & 0xFF;
+                            if (currA < a) {
+                                s.pixeles[idx] = (a << 24) | 0xAA00AA;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearEnemigoSilvano(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+        int radio = 12;
+
+        // Cuerpo verde bosque (más orgánico)
+        for (int y = -radio; y <= radio; y++) {
+            for (int x = -radio; x <= radio; x++) {
+                if (x*x + y*y <= radio*radio) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + y*y) / radio;
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 30);
+                        int bg = Math.max(0, cg - 30);
+                        int bb = Math.max(0, cb - 30);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Hojas en la cabeza (detalles verdes más claros)
+        for (int y = cy - 8; y <= cy - 4; y++) {
+            for (int x = cx - 5; x <= cx + 5; x++) {
+                if (x >= 0 && x < lado && y >= 0 && y < lado) {
+                    float dist = (float) Math.sqrt((x-cx)*(x-cx) + (y-cy+6)*(y-cy+6));
+                    if (dist <= 4) {
+                        s.pixeles[x + y * lado] = 0xFF8BC34A;
+                    }
+                }
+            }
+        }
+        // Ojos de bosque (amarillos oscuros)
+        s.pixeles[(cx-3) + (cy-3)*lado] = 0xFFD4E157;
+        s.pixeles[(cx+3) + (cy-3)*lado] = 0xFFD4E157;
+        s.pixeles[(cx-2) + (cy-3)*lado] = 0xFF000000;
+        s.pixeles[(cx+4) + (cy-3)*lado] = 0xFF000000;
+        return s;
+    }
+
 }

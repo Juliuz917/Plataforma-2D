@@ -126,11 +126,16 @@ public final class RenderThread implements Runnable {
             try {
                 canvas.createBufferStrategy(3);
                 System.err.println("RenderThread: BufferStrategy creado exitosamente");
+                bs = canvas.getBufferStrategy();
+                if (bs == null) {
+                    System.err.println("RenderThread: No se pudo obtener BufferStrategy tras crearlo");
+                    return;
+                }
             } catch (Exception e) {
                 System.err.println("No se pudo crear BufferStrategy: " + e.getMessage());
                 e.printStackTrace();
+                return;
             }
-            return;
         }
 
         int w = canvas.getWidth();

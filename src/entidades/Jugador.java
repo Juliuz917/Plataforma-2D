@@ -590,6 +590,7 @@ public class Jugador extends Entidad {
 
     public void aumentarVelocidad(double cantidad) {
         velocidad += cantidad;
+        velocidadBase += cantidad; // Mantener velocidadBase sincronizada para restaurar power-ups correctamente
     }
 
     public void reducirCooldownAtaque(int frames) {

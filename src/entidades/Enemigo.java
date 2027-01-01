@@ -31,7 +31,11 @@ public class Enemigo extends Entidad {
         SLIME_GRIS(80, 12, 60, 0.6, 0x888888, false),  // Tanque, mucha vida
         SLIME_DORADO(35, 5, 40, 1.8, 0xFFD700, false), // Dorado, raro, da muchas monedas
         ARQUERO(25, 8, 30, 0.7, 0x0088FF, false),       // Arquero a distancia, dispara flechas
-        JEFE(300, 25, 200, 1.2, 0xAA00AA, true);       // Jefe final
+        VENENOSO(45, 7, 35, 1.2, 0x00AA00, false),      // Venenoso, deja gotas de veneno al morir
+        EXPLOSIVO(50, 6, 30, 1.0, 0xAA0000, false),     // Explosivo, explota al morir dañando alrededor
+        ESPECTRO(35, 12, 40, 1.5, 0xAA00AA, false),     // Espectro, atraviesa paredes, translúcido
+        SILVANO(40, 9, 35, 1.1, 0x4CAF50, false),       // Silvano, se cura en césped
+        JEFE(300, 25, 200, 1.2, 0xAA00AA, true);       // Jefe final con múltiples fases
 
         public final int vida;
         public final int ataque;
@@ -52,11 +56,19 @@ public class Enemigo extends Entidad {
 
     private TipoEnemigo tipo;
     private boolean esJefe;
+    private int faseActual = 1; // Fase actual del jefe (1, 2 o 3)
+    private int faseVidaUmbral1 = 0; // Umbral de vida para fase 2 (60%)
+    private int faseVidaUmbral2 = 0; // Umbral de vida para fase 3 (30%)
+    private int tickDisparoFase2 = 0; // Cooldown de disparo en fase 2 del jefe
+    private int tickInvocarSiguientes = 0; // Cooldown para invocar séquitos en fase 3
+    private boolean puedeAtravesarParedes = false; // ESPECTRO puede atravesar paredes
+    private boolean seCuraEnCesped = false; // SILVANO se cura en césped
+    private int tickCuracion = 0; // Cooldown de curación para SILVANO
 
     // Estado de movimiento suave
     private double velX = 0, velY = 0;
     private boolean moviendose = false;
-    private final double velocidadBase; // Velocidad base del tipo de enemigo
+    private double velocidadBase; // Velocidad base del tipo de enemigo (no final para permitir cambios por fase)
     private double knockbackX = 0, knockbackY = 0; // Retroceso al recibir golpe
     private int tickKnockback = 0; // Cuántos frames dura el knockback
     private int tickCooldownDisparo = 0; // Cooldown de disparo para arqueros
@@ -77,8 +89,15 @@ public class Enemigo extends Entidad {
         if (esJefe) {
             this.ancho = 48;
             this.alto = 48;
+            this.faseActual = 1;
+            this.faseVidaUmbral1 = (int) (vidaMaxima * 0.6); // Fase 2 al 60% de vida
+            this.faseVidaUmbral2 = (int) (vidaMaxima * 0.3); // Fase 3 al 30% de vida
             Juego.getAudio().reproducir(AudioManager.SFX_JEFE);
         }
+
+        // Habilidades especiales por tipo
+        this.puedeAtravesarParedes = (tipo == TipoEnemigo.ESPECTRO);
+        this.seCuraEnCesped = (tipo == TipoEnemigo.SILVANO);
     }
 
     public void setEmisorParticulas(EmisorParticulas emisor) {
@@ -105,6 +124,12 @@ public class Enemigo extends Entidad {
 
         tickIA++;
         tickAtaque++;
+        tickCuracion++;
+
+        // --- Jefe: transiciones de fase ---
+        if (esJefe) {
+            actualizarFaseJefe();
+        }
 
         // IA: perseguir al jugador con movimiento suave (aceleración/desaceleración)
         double targetVelX = 0, targetVelY = 0;
@@ -113,6 +138,12 @@ public class Enemigo extends Entidad {
         // El jefe tiene rango de detección mayor y IA más frecuente
         int rangoDeteccion = esJefe ? 350 : 220;
         int tickIAFrecuencia = esJefe ? 5 : 10;
+
+        // Fase 2 y 3 del jefe: rango de detección mayor y más frecuente
+        if (esJefe && faseActual >= 2) {
+            rangoDeteccion = 450;
+            tickIAFrecuencia = 3;
+        }
 
         // Si hay knockback activo, priorizarlo sobre la IA
         if (tickKnockback > 0) {
@@ -147,11 +178,23 @@ public class Enemigo extends Entidad {
             y += velY;
         }
 
+        // SILVANO: se cura lentamente cuando está en césped
+        if (seCuraEnCesped && vida < vidaMaxima && tickCuracion >= 180) {
+            tickCuracion = 0;
+            if (nivelRef != null) {
+                int tileX = (int) (x / Nivel.LADO_TILE);
+                int tileY = (int) (y / Nivel.LADO_TILE);
+                if (nivelRef.getTile(tileX, tileY) == Nivel.TILE_CESPED) {
+                    vida = Math.min(vidaMaxima, vida + 1);
+                }
+            }
+        }
+
         // Daño al jugador por contacto (con cooldown)
         if (colisiona(objetivo) && tickAtaque >= COOLDOWN_ATAQUE) {
             objetivo.recibirDanio(ataque);
             tickAtaque = 0;
-            // Generar partículas de impacto usando el pool (más partículas para jefe)
+            // Generar partículas de impacto (más partículas para jefe)
             int particulasImpacto = esJefe ? 10 : 4;
             if (emisorParticulas != null) {
                 double cx = x + ancho / 2.0;
@@ -169,6 +212,92 @@ public class Enemigo extends Entidad {
                     nivelRef.agregarEntidad(p);
                 }
             }
+        }
+    }
+
+    /**
+     * Gestiona las fases del jefe: cambia comportamiento según % de vida restante.
+     * Fase 1 (100%-60%): Movimiento normal, ataque por contacto.
+     * Fase 2 (60%-30%): Más rápido, dispara proyectiles hacia el jugador.
+     * Fase 3 (30%-0%): Muy rápido, dispara proyectiles y invoca séquitos.
+     */
+    private void actualizarFaseJefe() {
+        int nuevaFase = faseActual;
+        if (vida <= faseVidaUmbral2 && faseActual < 3) {
+            nuevaFase = 3;
+        } else if (vida <= faseVidaUmbral1 && faseActual < 2) {
+            nuevaFase = 2;
+        }
+
+        if (nuevaFase != faseActual) {
+            faseActual = nuevaFase;
+            System.out.println("=== JEFE FASE " + faseActual + " ===");
+            // Aumentar velocidad en fases posteriores (no acumulativo: fase2=1.3x, fase3=1.5x sobre base)
+            if (faseActual == 2) {
+                velocidadBase = tipo.velocidad * 1.3;
+            } else if (faseActual == 3) {
+                velocidadBase = tipo.velocidad * 1.5;
+            }
+        }
+
+        // Fase 2 y 3: jefe dispara proyectiles ocasionalmente
+        if (faseActual >= 2) {
+            tickDisparoFase2++;
+            if (tickDisparoFase2 >= 90) { // 1.5 segundos a 60 FPS
+                tickDisparoFase2 = 0;
+                dispararProyectilJefe();
+            }
+        }
+
+        // Fase 3: jefe invoca séquitos ocasionalmente
+        if (faseActual == 3) {
+            tickInvocarSiguientes++;
+            if (tickInvocarSiguientes >= 300 && nivelRef != null && nivelRef.getEnemigos().size() < nivelRef.getEnemigosMaximosOleada()) { // 5 segundos
+                tickInvocarSiguientes = 0;
+                invocarSecuaces();
+            }
+        }
+    }
+
+    private void dispararProyectilJefe() {
+        if (objetivo == null || nivelRef == null) return;
+
+        double dx = objetivo.getX() + objetivo.getAncho() / 2.0 - (x + ancho / 2.0);
+        double dy = objetivo.getY() + objetivo.getAlto() / 2.0 - (y + alto / 2.0);
+        double dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > 0 && dist < 500) { // Rango grande del jefe
+            dx = (dx / dist);
+            dy = (dy / dist);
+            int dañoFase = faseActual == 2 ? 10 : 15;
+            Proyectil proj = new Proyectil(
+                x + ancho / 2.0, y + alto / 2.0,
+                dx, dy,
+                5.0,           // Velocidad
+                dañoFase,      // Daño
+                Sprite.ataqueCargadoSprite // Proyectil visual del jefe (cyan)
+            );
+            nivelRef.agregarProyectil(proj);
+            Juego.getAudio().reproducir(AudioManager.SFX_DISPARO);
+        }
+    }
+
+    private void invocarSecuaces() {
+        if (nivelRef == null) return;
+        // Invocar 1-2 slimes verdes alrededor del jefe
+        int numSecuaces = 1 + (int) (Math.random() * 2);
+        for (int i = 0; i < numSecuaces; i++) {
+            double angulo = Math.random() * Math.PI * 2;
+            double dist = 60 + Math.random() * 40;
+            double sx = x + Math.cos(angulo) * dist;
+            double sy = y + Math.sin(angulo) * dist;
+            Enemigo secuaz = new Enemigo(
+                sx, sy, Sprite.enemigo, TipoEnemigo.SLIME_VERDE, objetivo, nivelRef
+            );
+            if (emisorParticulas != null) {
+                secuaz.setEmisorParticulas(emisorParticulas);
+            }
+            nivelRef.agregarEnemigoSecuaz(secuaz);
         }
     }
 
@@ -212,6 +341,17 @@ public class Enemigo extends Entidad {
                     nivelRef.agregarEntidad(p);
                 }
             }
+
+            // EXPLOSIVO: explota al morir, dañando a entidades cercanas
+            if (tipo == TipoEnemigo.EXPLOSIVO && nivelRef != null) {
+                explotarAlMorir();
+            }
+
+            // VENENOSO: deja zona de veneno al morir
+            if (tipo == TipoEnemigo.VENENOSO && nivelRef != null) {
+                dejarZonaVeneno();
+            }
+
             // Soltar orbe de XP en la posición del enemigo (más XP para jefe)
             int xpDrop = esJefe ? recompensaExp * 3 : recompensaExp;
             if (nivelRef != null && objetivo != null) {
@@ -243,6 +383,65 @@ public class Enemigo extends Entidad {
                     nivelRef.agregarEntidad(p);
                 }
             }
+        }
+    }
+
+    /**
+     * EXPLOSIVO: Explota al morir, dañando al jugador y generando partículas si está cerca.
+     */
+    private void explotarAlMorir() {
+        if (nivelRef == null) return;
+
+        // Daño al jugador si está cerca del punto de explosión
+        double dx = objetivo.getX() + objetivo.getAncho() / 2.0 - (x + ancho / 2.0);
+        double dy = objetivo.getY() + objetivo.getAlto() / 2.0 - (y + alto / 2.0);
+        double dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 0 && dist < 100) { // Radio de explosión 100px
+            objetivo.recibirDanio(15); // Daño explosivo
+        }
+
+        // Partículas de explosión (rojas y naranjas)
+        if (emisorParticulas != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            for (int i = 0; i < 20; i++) {
+                double angulo = Math.random() * Math.PI * 2;
+                double vel = 2.0 + Math.random() * 3.0;
+                Particula p = new Particula(cx, cy, 0xFFFF4400);
+                p.velocidadX = Math.cos(angulo) * vel;
+                p.velocidadY = Math.sin(angulo) * vel;
+                nivelRef.agregarEntidad(p);
+            }
+        } else if (nivelRef != null) {
+            double cx = x + ancho / 2.0;
+            double cy = y + alto / 2.0;
+            for (int i = 0; i < 20; i++) {
+                double angulo = Math.random() * Math.PI * 2;
+                double vel = 2.0 + Math.random() * 3.0;
+                Particula p = new Particula(cx, cy, 0xFFFF4400);
+                p.velocidadX = Math.cos(angulo) * vel;
+                p.velocidadY = Math.sin(angulo) * vel;
+                nivelRef.agregarEntidad(p);
+            }
+        }
+    }
+
+    /**
+     * VENENOSO: Deja una zona de veneno que daña al jugador si pisa el área.
+     * Implementado como partículas venenosas que persisten brevemente.
+     */
+    private void dejarZonaVeneno() {
+        if (nivelRef == null) return;
+
+        double cx = x + ancho / 2.0;
+        double cy = y + alto / 2.0;
+        for (int i = 0; i < 8; i++) {
+            double angulo = Math.random() * Math.PI * 2;
+            double vel = 0.5 + Math.random() * 1.5;
+            Particula p = new Particula(cx, cy, 0xFF00AA00);
+            p.velocidadX = Math.cos(angulo) * vel;
+            p.velocidadY = Math.sin(angulo) * vel;
+            nivelRef.agregarEntidad(p);
         }
     }
 
@@ -298,6 +497,8 @@ public class Enemigo extends Entidad {
     public int getTickCooldownDisparo() { return tickCooldownDisparo; }
     public void decrementarCooldownDisparo() { if (tickCooldownDisparo > 0) tickCooldownDisparo--; }
     public void resetearCooldownDisparo() { tickCooldownDisparo = 90; } // 1.5 segundos a 60 FPS
+    public int getFaseActual() { return faseActual; }
+    public boolean atraviesaParedes() { return puedeAtravesarParedes; }
 
     @Override
     public void construirRenderState(RenderState rs, Pantalla pantalla) {

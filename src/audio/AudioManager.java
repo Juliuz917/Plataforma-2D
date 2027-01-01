@@ -106,6 +106,10 @@ public class AudioManager {
             Clip clip = obtenerClipDelPool();
             if (clip == null) return; // Pool agotado
 
+            // Si el clip ya está abierto, cerrarlo antes de reabrirlo (evita "Clip is already open")
+            if (clip.isOpen()) {
+                clip.close();
+            }
             clip.open(formato, datos, 0, datos.length);
 
             // Aplicar volumen maestro (en decibelios)

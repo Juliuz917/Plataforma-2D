@@ -25,6 +25,7 @@ public class HojaSprites {
         try{
             var url = HojaSprites.class.getResource(ruta);
             if (url == null) {
+                System.err.println("HojaSprites: No se encontro el recurso '" + ruta + "'. Usando color de error (magenta).");
                 // Llenar con color de error (magenta)
                 for (int i = 0; i < pixeles.length; i++) {
                     pixeles[i] = 0xFFFF00FF;
@@ -34,6 +35,7 @@ public class HojaSprites {
             
             imagen = ImageIO.read(url);
             if (imagen == null) {
+                System.err.println("HojaSprites: No se pudo leer la imagen '" + ruta + "'. Usando color de error (magenta).");
                 for (int i = 0; i < pixeles.length; i++) {
                     pixeles[i] = 0xFFFF00FF;
                 }
