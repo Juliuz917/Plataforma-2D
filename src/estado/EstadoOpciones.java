@@ -4,7 +4,9 @@ import Juego.Juego;
 import audio.AudioManager;
 import graficos.Pantalla;
 import graficos.EstiloUI;
+import graficos.FondoAnimado;
 import graficos.RenderState;
+import save.OpcionesSistema;
 import control.Teclado;
 
 /**
@@ -84,6 +86,7 @@ public class EstadoOpciones extends EstadoJuego {
                         if (nuevoEstado) {
                             audio.reproducir(AudioManager.SFX_MENU);
                         }
+                        OpcionesSistema.guardar(audio);
                     }
                 }
                 case OPCION_VOLUMEN -> {
@@ -98,6 +101,7 @@ public class EstadoOpciones extends EstadoJuego {
                     if (audio.isHabilitado()) {
                         audio.reproducir(AudioManager.SFX_MENU);
                     }
+                    OpcionesSistema.guardar(audio);
                 }
                 case OPCION_VOLVER -> {
                     if (enter) {
@@ -123,6 +127,7 @@ public class EstadoOpciones extends EstadoJuego {
         int colorArriba = EstiloUI.mezclar(0xFF070B1A, 0xFF0D1634, brillo * 0.6f + pulso * 0.2f);
         int colorAbajo = EstiloUI.mezclar(0xFF0E1836, 0xFF1A2A5E, brillo * 0.6f + pulso * 0.2f);
         EstiloUI.fondoDegradado(rs, w, h, colorArriba, colorAbajo);
+        FondoAnimado.dibujar(rs, w, h, tick);
 
         rs.usarIluminacion = false;
         rs.usarPostProceso = false;

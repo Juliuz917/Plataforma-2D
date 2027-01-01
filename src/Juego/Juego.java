@@ -9,6 +9,7 @@ import entidades.Jugador;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.RenderThread;
+import save.OpcionesSistema;
 import save.SaveSystem;
 import java.awt.BorderLayout;
 import java.awt.Canvas;
@@ -102,6 +103,8 @@ public class Juego extends Canvas implements Runnable {
         teclado = Teclado.getInstancia();
         addFocusListener(teclado);
         audio = new AudioManager();
+        // Cargar preferencias persistentes (sonido, volumen y modo de ventana) antes de crear la ventana
+        OpcionesSistema.cargar(audio);
 
         ventana = new JFrame(NOMBRE);
         ventana.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -247,6 +250,7 @@ public class Juego extends Canvas implements Runnable {
                     renderThread.recrearBufferStrategy();
                     ventana.toFront();
                     juego.requestFocusInWindow();
+                    OpcionesSistema.guardar(audio);
                 } catch (RuntimeException e) {
                     System.err.println("No se pudo cambiar el modo de ventana: " + e.getMessage());
                     e.printStackTrace();
@@ -264,6 +268,7 @@ public class Juego extends Canvas implements Runnable {
                     enPantallaCompleta = false;
                     renderThread.recrearBufferStrategy();
                     juego.requestFocusInWindow();
+                    OpcionesSistema.guardar(audio);
                 }
             });
         } finally {

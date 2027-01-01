@@ -3,6 +3,7 @@ package estado;
 import Juego.Juego;
 import graficos.Pantalla;
 import graficos.EstiloUI;
+import graficos.FondoAnimado;
 import graficos.RenderState;
 import control.Teclado;
 import audio.AudioManager;
@@ -66,6 +67,7 @@ public class EstadoMenu extends EstadoJuego {
         int colorArriba = EstiloUI.mezclar(0xFF070B1A, 0xFF0D1634, brilloTitulo * 0.6f + pulso * 0.2f);
         int colorAbajo = EstiloUI.mezclar(0xFF0E1836, 0xFF1A2A5E, brilloTitulo * 0.6f + pulso * 0.2f);
         EstiloUI.fondoDegradado(rs, w, h, colorArriba, colorAbajo);
+        FondoAnimado.dibujar(rs, w, h, tickTitulo);
 
         // Los menús no necesitan iluminación dinámica ni post-proceso pesado
         rs.usarIluminacion = false;
