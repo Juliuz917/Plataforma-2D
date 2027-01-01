@@ -169,12 +169,7 @@ public class EstadoJugando extends EstadoJuego {
 
         // 5. HUD (UI fija, no afectada por cámara)
         dibujarHUD(rs);
-
-        // 6. Fade overlay (transiciones)
-        float fade = Juego.getFadeTransicion();
-        if (fade > 0.0f) {
-            rs.fadeAlpha = Juego.suavizarFade(fade);
-        }
+        // (El fade/crossfade de transiciones lo aplica Juego.actualizar() globalmente)
     }
 
     /**

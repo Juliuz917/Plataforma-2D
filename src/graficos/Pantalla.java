@@ -48,6 +48,11 @@ public class Pantalla {
     
     // Fade transition
     private float fadeAlpha = 0f;
+
+    // Crossfade de transición: copia del último fotograma del estado saliente
+    private BufferedImage snapshotTransicion;
+    private volatile boolean snapshotSolicitado = false;
+    private boolean snapshotDisponible = false;
     
     // Compensación de cámara
     private int compensacionX = 0;
@@ -709,6 +714,10 @@ public class Pantalla {
      * Debe llamarse cada frame desde el hilo de renderizado.
      */
     public void renderizarRenderState(RenderState rs) {
+        // Antes de limpiar el buffer, si se pidió un snapshot para crossfade,
+        // copiar el fotograma anterior (aún contenido en el buffer).
+        capturarSnapshotSiSolicitado();
+
         Graphics2D g = obtenerG2D();
         
         // Diagnóstico: contar elementos del RenderState
@@ -854,6 +863,47 @@ public class Pantalla {
         // --- 11. Post-proceso (vignette, bloom, color grading) ---
         if (rs.usarPostProceso) {
             aplicarPostProceso(g);
+        }
+
+        // --- 12. Crossfade de transición: último fotograma anterior que se desvanece ---
+        if (rs.snapshotAlpha > 0f && snapshotDisponible && snapshotTransicion != null) {
+            int alphaIdx = (int)(Math.max(0f, Math.min(1f, rs.snapshotAlpha)) * 255f);
+            g.setComposite(alphaCache[alphaIdx]);
+            g.drawImage(snapshotTransicion, 0, 0, null);
+            g.setComposite(alphaCacheSrcOver);
+        }
+    }
+
+    /** Pide que el próximo frame copie el buffer actual como snapshot de crossfade. */
+    public void solicitarSnapshotTransicion() {
+        snapshotSolicitado = true;
+    }
+
+    /**
+     * Captura el contenido actual del buffer como snapshot del estado saliente.
+     * Se ejecuta al inicio de renderizarRenderState, antes de limpiar el buffer.
+     */
+    private void capturarSnapshotSiSolicitado() {
+        if (!snapshotSolicitado) return;
+        snapshotSolicitado = false;
+        Image origen = obtenerBufferFinal();
+        if (origen == null) {
+            snapshotDisponible = false;
+            return;
+        }
+        try {
+            if (snapshotTransicion == null || snapshotTransicion.getWidth() != ancho || snapshotTransicion.getHeight() != alto) {
+                snapshotTransicion = new BufferedImage(ancho, alto, BufferedImage.TYPE_INT_RGB);
+            }
+            Graphics2D gs = snapshotTransicion.createGraphics();
+            gs.setComposite(AlphaComposite.SrcOver);
+            gs.setColor(Color.BLACK);
+            gs.fillRect(0, 0, ancho, alto);
+            gs.drawImage(origen, 0, 0, null);
+            gs.dispose();
+            snapshotDisponible = true;
+        } catch (Exception e) {
+            snapshotDisponible = false;
         }
     }
     

@@ -69,7 +69,7 @@ public class Juego extends Canvas implements Runnable {
     private static EstadoJuego estadoPendiente = null;
     private static float fadeTransicion = 0.0f;
     private static boolean enTransicion = false;
-    private static final float FADE_VELOCIDAD = 0.05f;
+    private static final float FADE_VELOCIDAD = 0.08f;
 
     // Hit-stop: micro-pausa de la simulación en impactos fuertes.
     // El render, el shake y la UI siguen vivos (patrón game-feel: congelar
@@ -360,6 +360,8 @@ public class Juego extends Canvas implements Runnable {
                 estadoPendiente = null;
                 hitStopTicks = 0;
                 NumerosDanio.limpiar();
+                // Capturar el último fotograma del estado saliente para el crossfade
+                pantalla.solicitarSnapshotTransicion();
                 if (estadoActual != null) {
                     estadoActual.entrar();
                 }
@@ -396,8 +398,11 @@ public class Juego extends Canvas implements Runnable {
         rs.camaraY = pantalla.obtenerCompensacionY();
 
         // 2. Aplicar efectos globales (fade, shake, flash)
-        if (fadeTransicion > 0.0f) {
-            rs.fadeAlpha = suavizarFade(fadeTransicion);
+        // Crossfade: durante la fase de salida la escena actual sigue visible; al
+        // entrar el nuevo estado se superpone el snapshot del estado anterior con
+        // alpha decreciente (1 -> 0) en lugar de fundir a negro.
+        if (!enTransicion && fadeTransicion > 0.0f) {
+            rs.snapshotAlpha = suavizarFade(fadeTransicion);
         }
         
         // Shake desde Pantalla (actualizado en render thread, pero leemos aquí para consistencia)

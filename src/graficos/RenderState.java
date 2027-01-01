@@ -70,6 +70,8 @@ public final class RenderState {
     public int camaraX = 0;
     public int camaraY = 0;
     public float fadeAlpha = 0f;
+    /** Alpha (1→0) del snapshot del estado anterior para el crossfade de transición. */
+    public float snapshotAlpha = 0f;
     public int flashRojoIntensidad = 0;
     public int overlayColor = 0;
     public float overlayAlpha = 0f;
@@ -181,6 +183,7 @@ public final class RenderState {
         camaraX = 0;
         camaraY = 0;
         fadeAlpha = 0f;
+        snapshotAlpha = 0f;
         flashRojoIntensidad = 0;
         overlayColor = 0;
         overlayAlpha = 0f;
@@ -208,6 +211,7 @@ public final class RenderState {
         camaraX = otro.camaraX;
         camaraY = otro.camaraY;
         fadeAlpha = otro.fadeAlpha;
+        snapshotAlpha = otro.snapshotAlpha;
         flashRojoIntensidad = otro.flashRojoIntensidad;
         overlayColor = otro.overlayColor;
         overlayAlpha = otro.overlayAlpha;

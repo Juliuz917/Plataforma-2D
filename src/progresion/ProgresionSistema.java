@@ -136,9 +136,22 @@ public class ProgresionSistema {
         new Mision(9, "Destructor", "Inflige 5000 de daño en una oleada", 5, 5000, 75, 150),
     };
 
+    // Guardado diferido: evita escribir/fsync en disco en medio del combate.
+    // Los cambios se agrupan y se vuelcan ~400 ms después; al cerrar la JVM se
+    // fuerza el volcado de cualquier cambio pendiente.
+    private static boolean guardadoPendiente = false;
+    private static boolean flushProgramado = false;
+    private static final java.util.concurrent.ScheduledExecutorService PROGRAMADOR =
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "GuardadoProgresion");
+            t.setDaemon(true);
+            return t;
+        });
+
     // Inicialización: cargar al inicio
     static {
         cargar();
+        Runtime.getRuntime().addShutdownHook(new Thread(ProgresionSistema::volcar, "VolcadoProgresion"));
     }
 
     // ==================== MISIONES ====================
@@ -309,7 +322,38 @@ public class ProgresionSistema {
 
     // ==================== PERSISTENCIA ====================
 
+    /**
+     * Marca la progresión como modificada y programa un guardado diferido.
+     * Múltiples llamadas seguidas (combate, recompensas, oleadas) se agrupan en
+     * una sola escritura en disco, evitando fsync en el hilo de actualización.
+     */
     public static synchronized void guardar() {
+        guardadoPendiente = true;
+        if (flushProgramado) return;
+        flushProgramado = true;
+        try {
+            PROGRAMADOR.schedule(() -> {
+                synchronized (ProgresionSistema.class) {
+                    flushProgramado = false;
+                    if (guardadoPendiente) {
+                        escribirAhora();
+                    }
+                }
+            }, 400, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (Exception e) {
+            flushProgramado = false;
+            escribirAhora();
+        }
+    }
+
+    /** Fuerza el guardado inmediato si hay cambios pendientes (cierre, momentos críticos). */
+    public static synchronized void volcar() {
+        if (guardadoPendiente) {
+            escribirAhora();
+        }
+    }
+
+    private static void escribirAhora() {
         Properties props = new Properties();
         // Talentos como string "0,1,0,2,0"
         StringBuilder sb = new StringBuilder();
@@ -343,7 +387,7 @@ public class ProgresionSistema {
         try {
             java.nio.file.Files.move(temporal.toPath(), destino.toPath(),
                 java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            System.out.println("Progresión guardada en: " + ARCHIVO);
+            guardadoPendiente = false;
         } catch (IOException e) {
             System.err.println("No se pudo finalizar guardado de progresión: " + e.getMessage());
             temporal.delete();
