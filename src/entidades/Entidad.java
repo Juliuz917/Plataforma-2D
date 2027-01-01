@@ -1,5 +1,6 @@
 package entidades;
 
+import graficos.Animation;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
@@ -9,15 +10,24 @@ public abstract class Entidad {
     protected double x, y;
     protected int ancho, alto;
     protected Sprite sprite;
+    protected Animation animacion; // animación opcional (sobrescribe al sprite estático)
     protected boolean eliminado = false;
     
     public Entidad(double x, double y, Sprite sprite) {
+        this(x, y, sprite, null);
+    }
+
+    public Entidad(double x, double y, Sprite sprite, Animation animacion) {
         this.x = x;
         this.y = y;
         this.sprite = sprite;
+        this.animacion = animacion;
         if (sprite != null) {
             this.ancho = sprite.lado;
             this.alto = sprite.lado;
+        } else if (animacion != null && animacion.getFrameActual() != null) {
+            this.ancho = animacion.getFrameActual().getWidth();
+            this.alto = animacion.getFrameActual().getHeight();
         }
     }
     
@@ -28,13 +38,35 @@ public abstract class Entidad {
      * Pobla el RenderState con esta entidad.
      */
     public void construirRenderState(RenderState rs, Pantalla pantalla) {
+        BufferedImage img = obtenerImagenActual();
+        if (img != null) {
+            rs.entidades.add(new RenderState.EntitySnapshot(
+                (int)x, (int)y, ancho, alto, img, 1.0f, false
+            ));
+        }
+    }
+
+    /**
+     * Devuelve la imagen actual a renderizar: frame de animación si existe,
+     * otherwise la imagen estática del sprite.
+     */
+    protected BufferedImage obtenerImagenActual() {
+        if (animacion != null) {
+            return animacion.getFrameActual();
+        }
         if (sprite != null) {
-            BufferedImage img = sprite.getImagen();
-            if (img != null) {
-                rs.entidades.add(new RenderState.EntitySnapshot(
-                    (int)x, (int)y, ancho, alto, img, 1.0f, false
-                ));
-            }
+            return sprite.getImagen();
+        }
+        return null;
+    }
+
+    /**
+     * Avanza la animación un tick. Las subclases con animación deben llamarlo
+     * desde su actualizar().
+     */
+    protected void actualizarAnimacion() {
+        if (animacion != null) {
+            animacion.actualizar();
         }
     }
     
@@ -57,7 +89,10 @@ public abstract class Entidad {
     public void setX(double x) { this.x = x; }
     public void setY(double y) { this.y = y; }
     public void setSprite(Sprite sprite) { this.sprite = sprite; }
+    public void setAnimacion(Animation animacion) { this.animacion = animacion; }
     public void eliminar() { this.eliminado = true; }
+
+    public Animation getAnimacion() { return animacion; }
     
     // Colisión simple AABB
     public boolean colisiona(Entidad otra) {

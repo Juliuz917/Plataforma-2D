@@ -58,9 +58,6 @@ public class Pantalla {
     // Cache de trazos para ondas expansivas (grosor -> BasicStroke)
     private final Map<Integer, BasicStroke> strokeCache = new HashMap<>();
     
-    // Controles táctiles en pantalla (botones mover/atacar/dash/giratorio)
-    private ControlesTactiles controlesTactiles;
-    
     // Compensación de cámara
     private int compensacionX = 0;
     private int compensacionY = 0;
@@ -102,10 +99,6 @@ public class Pantalla {
         for (int i = 0; i < 256; i++) {
             alphaCache[i] = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, i / 255f);
         }
-        
-        // Inicializar controles táctiles
-        controlesTactiles = new ControlesTactiles();
-        controlesTactiles.setTamañoPantalla(ancho, alto);
         
         // Buffer software con Graphics2D
         bufferSoftware = new BufferedImage(ancho, alto, BufferedImage.TYPE_INT_ARGB_PRE);
@@ -991,61 +984,86 @@ public class Pantalla {
             List<RenderState.EntitySnapshot> previas, float alpha, boolean conCamara,
             int shakeX, int shakeY, int camaraX, int camaraY) {
         int n = entidades.size();
+        if (n == 0) return;
         boolean puedeInterpolar = previas != null && alpha > 0f && previas.size() == n;
-        // Fase 1: opacos (alpha >= 1.0f) - drawImage directo sin composite
+
+        // --- BATCH RENDERING: agrupar entidades por imagen para minimizar cambios de estado GPU ---
+        // Ordenamos las entidades por imagen (identity) para que drawImage se llame
+        // con la misma imagen consecutivamente, reduciendo draw calls y estado GPU.
+        java.util.Map<BufferedImage, java.util.List<Integer>> grupos = new java.util.LinkedHashMap<>();
         for (int i = 0; i < n; i++) {
             RenderState.EntitySnapshot es = entidades.get(i);
-            int ex = es.x, ey = es.y;
-            if (puedeInterpolar) {
-                RenderState.EntitySnapshot pe = previas.get(i);
-                if (pe.imagen == es.imagen && pe.w == es.w && pe.h == es.h
-                        && Math.abs(pe.x - es.x) + Math.abs(pe.y - es.y) < 80) {
-                    ex = Math.round(pe.x + (es.x - pe.x) * alpha);
-                    ey = Math.round(pe.y + (es.y - pe.y) * alpha);
+            if (es.imagen == null) continue;
+            java.util.List<Integer> idxs = grupos.get(es.imagen);
+            if (idxs == null) {
+                idxs = new java.util.ArrayList<>();
+                grupos.put(es.imagen, idxs);
+            }
+            idxs.add(i);
+        }
+
+        // Fase 1: opacos (alpha >= 1.0f), agrupados por imagen
+        for (java.util.Map.Entry<BufferedImage, java.util.List<Integer>> e : grupos.entrySet()) {
+            BufferedImage img = e.getKey();
+            List<Integer> idxs = e.getValue();
+            for (int i : idxs) {
+                RenderState.EntitySnapshot es = entidades.get(i);
+                if (es.alpha < 1.0f) continue;
+                int ex = es.x, ey = es.y;
+                if (puedeInterpolar) {
+                    RenderState.EntitySnapshot pe = previas.get(i);
+                    if (pe.imagen == es.imagen && pe.w == es.w && pe.h == es.h
+                            && Math.abs(pe.x - es.x) + Math.abs(pe.y - es.y) < 80) {
+                        ex = Math.round(pe.x + (es.x - pe.x) * alpha);
+                        ey = Math.round(pe.y + (es.y - pe.y) * alpha);
+                    }
                 }
-            }
-            int dx = ex;
-            int dy = ey;
-            if (conCamara) {
-                dx -= camaraX + shakeX;
-                dy -= camaraY + shakeY;
-            }
-            // Frustum culling AABB
-            if (dx + es.w < 0 || dx >= ancho || dy + es.h < 0 || dy >= alto) continue;
-            
-            if (es.alpha >= 1.0f) {
-                g.drawImage(es.imagen, dx, dy, null);
+                int dx = ex;
+                int dy = ey;
+                if (conCamara) {
+                    dx -= camaraX + shakeX;
+                    dy -= camaraY + shakeY;
+                }
+                // Frustum culling AABB
+                if (dx + es.w < 0 || dx >= ancho || dy + es.h < 0 || dy >= alto) continue;
+                g.drawImage(img, dx, dy, null);
             }
         }
-        
-        // Fase 2: translúcidos (alpha < 1.0f) - agrupar por alpha para minimizar setComposite
+
+        // Fase 2: translúcidos (alpha < 1.0f) - agrupar por imagen Y alpha para minimizar setComposite
         int lastAlphaIdx = -1;
-        for (int i = 0; i < n; i++) {
-            RenderState.EntitySnapshot es = entidades.get(i);
-            if (es.alpha >= 1.0f) continue;
-            int ex = es.x, ey = es.y;
-            if (puedeInterpolar) {
-                RenderState.EntitySnapshot pe = previas.get(i);
-                if (pe.imagen == es.imagen && pe.w == es.w && pe.h == es.h
-                        && Math.abs(pe.x - es.x) + Math.abs(pe.y - es.y) < 80) {
-                    ex = Math.round(pe.x + (es.x - pe.x) * alpha);
-                    ey = Math.round(pe.y + (es.y - pe.y) * alpha);
+        BufferedImage lastImg = null;
+        for (java.util.Map.Entry<BufferedImage, java.util.List<Integer>> e : grupos.entrySet()) {
+            BufferedImage img = e.getKey();
+            List<Integer> idxs = e.getValue();
+            for (int i : idxs) {
+                RenderState.EntitySnapshot es = entidades.get(i);
+                if (es.alpha >= 1.0f) continue;
+                int ex = es.x, ey = es.y;
+                if (puedeInterpolar) {
+                    RenderState.EntitySnapshot pe = previas.get(i);
+                    if (pe.imagen == es.imagen && pe.w == es.w && pe.h == es.h
+                            && Math.abs(pe.x - es.x) + Math.abs(pe.y - es.y) < 80) {
+                        ex = Math.round(pe.x + (es.x - pe.x) * alpha);
+                        ey = Math.round(pe.y + (es.y - pe.y) * alpha);
+                    }
                 }
+                int dx = ex;
+                int dy = ey;
+                if (conCamara) {
+                    dx -= camaraX + shakeX;
+                    dy -= camaraY + shakeY;
+                }
+                if (dx + es.w < 0 || dx >= ancho || dy + es.h < 0 || dy >= alto) continue;
+
+                int alphaIdx = (int)(es.alpha * 255f);
+                if (alphaIdx != lastAlphaIdx || img != lastImg) {
+                    g.setComposite(alphaCache[alphaIdx]);
+                    lastAlphaIdx = alphaIdx;
+                    lastImg = img;
+                }
+                g.drawImage(img, dx, dy, null);
             }
-            int dx = ex;
-            int dy = ey;
-            if (conCamara) {
-                dx -= camaraX + shakeX;
-                dy -= camaraY + shakeY;
-            }
-            if (dx + es.w < 0 || dx >= ancho || dy + es.h < 0 || dy >= alto) continue;
-            
-            int alphaIdx = (int)(es.alpha * 255f);
-            if (alphaIdx != lastAlphaIdx) {
-                g.setComposite(alphaCache[alphaIdx]);
-                lastAlphaIdx = alphaIdx;
-            }
-            g.drawImage(es.imagen, dx, dy, null);
         }
         if (lastAlphaIdx != -1) {
             g.setComposite(alphaCacheSrcOver);
@@ -1079,66 +1097,6 @@ public class Pantalla {
         return ((DataBufferInt) bufferSoftware.getRaster().getDataBuffer()).getData();
     }
 
-    // ============ CONTROLES TÁCTILES ============
-
-    /**
-     * Configura los listeners de mouse/touch en el Canvas dado.
-     * En Windows, los toques en pantalla táctil se interpretan como eventos de mouse,
-     * así que mousePressed/mouseReleased funcionan para ambos.
-     * Las coordenadas se ajustan considerando el escalado del buffer vs ventana.
-     */
-    public void configurarInput(Canvas canvas) {
-        MouseAdapter mouse = new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                int x = e.getX();
-                int y = e.getY();
-                // Ajustar coordenadas si el canvas está escalado
-                int sx = escalarX(x);
-                int sy = escalarY(y);
-                controlesTactiles.procesarToque(sx, sy, true);
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                int x = e.getX();
-                int y = e.getY();
-                int sx = escalarX(x);
-                int sy = escalarY(y);
-                controlesTactiles.procesarToque(sx, sy, false);
-            }
-
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                // No-op: usamos pressed/released para edge detection
-            }
-        };
-        canvas.addMouseListener(mouse);
-        canvas.addMouseMotionListener(new MouseMotionAdapter() {
-            @Override
-            public void mouseDragged(MouseEvent e) {
-                int sx = escalarX(e.getX());
-                int sy = escalarY(e.getY());
-                controlesTactiles.procesarToque(sx, sy, true);
-            }
-        });
-    }
-
-    private int escalarX(int x) {
-        if (ancho <= 0) return x;
-        return Math.max(0, Math.min(ancho - 1, (int) ((double) x * ancho / Math.max(1, pantallaAnchoReal))));
-    }
-
-    private int escalarY(int y) {
-        if (alto <= 0) return y;
-        return Math.max(0, Math.min(alto - 1, (int) ((double) y * alto / Math.max(1, pantallaAltoReal))));
-    }
-
-    /** Devuelve los controles táctiles para consultar acciones desde el juego. */
-    public ControlesTactiles obtenerControlesTactiles() {
-        return controlesTactiles;
-    }
-
     // Tamaño real de la ventana (puede diferir del buffer si hay escalado)
     private int pantallaAnchoReal = 816;
     private int pantallaAltoReal = 639;
@@ -1146,8 +1104,5 @@ public class Pantalla {
     public void setTamañoVentanaReal(int ancho, int alto) {
         this.pantallaAnchoReal = ancho;
         this.pantallaAltoReal = alto;
-        if (controlesTactiles != null) {
-            controlesTactiles.setTamañoPantalla(ancho, alto);
-        }
     }
 }

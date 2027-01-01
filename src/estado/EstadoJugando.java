@@ -12,7 +12,6 @@ import graficos.EstiloUI;
 import graficos.RenderState;
 import graficos.NumerosDanio;
 import graficos.OndasImpacto;
-import graficos.ControlesTactiles;
 import control.Teclado;
 import niveles.Nivel;
 import audio.AudioManager;
@@ -82,20 +81,8 @@ public class EstadoJugando extends EstadoJuego {
             juego.cambiarEstado(new EstadoTalentos(juego, teclado, pantalla, jugador, this));
         }
 
-        // === CONTROLES TÁCTILES ===
-        ControlesTactiles ct = pantalla.obtenerControlesTactiles();
-        ct.actualizar(); // edge detection
-
-        double movX = 0, movY = 0;
-        if (ct.estaPresionada(ControlesTactiles.Accion.MOVER_ARRIBA)) movY = -1;
-        if (ct.estaPresionada(ControlesTactiles.Accion.MOVER_ABAJO)) movY = 1;
-        if (ct.estaPresionada(ControlesTactiles.Accion.MOVER_IZQUIERDA)) movX = -1;
-        if (ct.estaPresionada(ControlesTactiles.Accion.MOVER_DERECHA)) movX = 1;
-        jugador.setMovimientoTactil(movX, movY);
-
-        jugador.setAtaqueTactil(ct.estaPresionada(ControlesTactiles.Accion.ATACAR));
-        jugador.setDashTactil(ct.estaPresionadaAhora(ControlesTactiles.Accion.DASH));
-        jugador.setGiratorioTactil(ct.estaPresionadaAhora(ControlesTactiles.Accion.GIRATORIO));
+        // El jugador lee el teclado internamente en su actualizar() (movimiento, ataque, dash, giratorio).
+        // No se necesitan setters de entrada desde el estado.
 
         // Actualizar jugador (movimiento, ataque, animación)
         // Nota: pantalla.actualizarFrame() se llama desde RenderThread, no aquí
@@ -222,12 +209,6 @@ public class EstadoJugando extends EstadoJuego {
 
         // 5. HUD (UI fija, no afectada por cámara)
         dibujarHUD(rs);
-
-        // 6. Botones táctiles en pantalla (sobre todo, espacio de pantalla)
-        ControlesTactiles ct = pantalla.obtenerControlesTactiles();
-        if (ct != null) {
-            ct.dibujar(rs, pantalla);
-        }
 
         // (El fade/crossfade de transiciones lo aplica Juego.actualizar() globalmente)
     }

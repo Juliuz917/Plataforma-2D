@@ -113,8 +113,6 @@ public class Juego extends Canvas implements Runnable {
 
         teclado = Teclado.getInstancia();
         addFocusListener(teclado);
-        // Conectar input táctil (mouse/touch) en el canvas
-        pantalla.configurarInput(this);
         audio = new AudioManager();
         // Cargar preferencias persistentes (sonido, volumen y modo de ventana) antes de crear la ventana
         OpcionesSistema.cargar(audio);

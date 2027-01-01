@@ -1,5 +1,6 @@
 package entidades;
 
+import graficos.Animation;
 import graficos.NumerosDanio;
 import graficos.OndasImpacto;
 import graficos.Pantalla;
@@ -107,6 +108,9 @@ public class Enemigo extends Entidad {
         // Habilidades especiales por tipo
         this.puedeAtravesarParedes = (tipo == TipoEnemigo.ESPECTRO);
         this.seCuraEnCesped = (tipo == TipoEnemigo.SILVANO);
+
+        // Asignar animación de sprite según tipo de enemigo
+        this.animacion = crearAnimacionEnemigo(tipo, sprite);
     }
 
     public void setEmisorParticulas(EmisorParticulas emisor) {
@@ -258,6 +262,7 @@ public class Enemigo extends Entidad {
                 }
             }
         }
+        actualizarAnimacion();
     }
 
     /**
@@ -378,6 +383,45 @@ public class Enemigo extends Entidad {
         }
         Pantalla pantalla = Juego.getPantalla();
         if (pantalla != null) pantalla.activarShake(6, 4f);
+    }
+
+    /**
+     * Crea una Animation para el tipo de enemigo dado.
+     * Los slimes y tipos similares usan rotación suave para simular salto.
+     * El jefe y el invocador tienen animaciones más marcadas.
+     */
+    private static Animation crearAnimacionEnemigo(TipoEnemigo tipo, Sprite sprite) {
+        int velocidad = 8; // ticks por frame (menor = más rápido)
+        switch (tipo) {
+            case SLIME_VERDE:
+            case SLIME_ROJO:
+            case SLIME_AZUL:
+            case SLIME_NEGRO:
+            case SLIME_GRIS:
+            case SLIME_DORADO:
+                return Sprite.crearAnimacionSlime(sprite, velocidad, true);
+            case ESPECTRO:
+                // Espectro se mueve más suavemente, menos rotación
+                return Sprite.crearAnimacionSlime(sprite, 10, true);
+            case JEFE:
+                // Jefe más lento y majestuoso
+                return Sprite.crearAnimacionSlime(sprite, 12, true);
+            case BERSERKER:
+                // Berserker más nervioso (más rápido)
+                return Sprite.crearAnimacionSlime(sprite, 6, true);
+            case INVOCADOR:
+                // Invocador flota, movimiento sutil
+                return Sprite.crearAnimacionSlime(sprite, 10, true);
+            case TANQUE_PESADO:
+                // Tanque pesado, muy lento
+                return Sprite.crearAnimacionSlime(sprite, 15, true);
+            case ARQUERO:
+            case EXPLOSIVO:
+            case VENENOSO:
+            case SILVANO:
+            default:
+                return Sprite.crearAnimacionSlime(sprite, velocidad, true);
+        }
     }
 
     public void recibirDanio(int cantidad) {

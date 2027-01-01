@@ -2344,4 +2344,35 @@ public final class Sprite {
         return s;
     }
 
+    // === ANIMACIONES DE SPRITE ===
+
+    /**
+     * Crea un array de sprites rotados ligeramente para simular animación de
+     * movimiento (ej. slime saltando). Los grados van de -rotMax a +rotMax
+     * distribuidos en nFrames.
+     */
+    public static Sprite[] crearFramesRotados(Sprite base, int nFrames, float rotMaxGrados) {
+        Sprite[] frames = new Sprite[nFrames];
+        for (int i = 0; i < nFrames; i++) {
+            float angulo = -rotMaxGrados + (2f * rotMaxGrados * i / Math.max(1, nFrames - 1));
+            frames[i] = rotarSprite(base, angulo);
+        }
+        return frames;
+    }
+
+    /**
+     * Crea una Animation de slime saltando usando rotaciones suaves del sprite base.
+     * @param base sprite base del slime
+     * @param velocidad velocidad de animación (frames por tick, menor = más rápido)
+     * @param bucle si la animación se repite
+     */
+    public static Animation crearAnimacionSlime(Sprite base, int velocidad, boolean bucle) {
+        Sprite[] frames = crearFramesRotados(base, 4, 6f); // 4 frames, ±6 grados
+        BufferedImage[] imagenes = new BufferedImage[frames.length];
+        for (int i = 0; i < frames.length; i++) {
+            imagenes[i] = frames[i].getImagen();
+        }
+        return new Animation(imagenes, velocidad, bucle);
+    }
+
 }
