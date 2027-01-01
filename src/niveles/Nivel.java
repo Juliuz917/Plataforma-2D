@@ -12,6 +12,7 @@ import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
 import graficos.HojaSprites;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +62,7 @@ public class Nivel {
 
     // Arbustos decorativos (posiciones en píxeles del mundo)
     private List<int[]> arbustos;
+    private int[] arbolVariantesMap; // Variante de árbol por tile (0-3)
 
     // Biomas (regiones rectangulares del mapa con diferentes tipos de suelo)
     private List<int[]> biomas; // [x, y, w, h, tipoBioma] en tiles
@@ -75,7 +77,9 @@ public class Nivel {
     private Sprite spriteAgua;
     private Sprite spritePiedra;
     private Sprite spriteArbol;
+    private Sprite[] spriteArbolVariantes;
     private Sprite spriteArbusto; // Decorativo
+    private Sprite[] spriteArbustoVariantes;
     private Sprite spriteMuro;
     private Sprite spriteLava;
 
@@ -106,7 +110,9 @@ public class Nivel {
         spriteAgua = Sprite.agua;
         spritePiedra = Sprite.piedra;
         spriteArbol = Sprite.arbol;
+        spriteArbolVariantes = Sprite.arbolVariantes;
         spriteArbusto = Sprite.arbusto;
+        spriteArbustoVariantes = Sprite.arbustoVariantes;
         spriteMuro = Sprite.muro;
         spriteLava = Sprite.agua;
     }
@@ -151,14 +157,19 @@ public class Nivel {
             }
         }
 
-        // 4. Árboles en grupos determinísticos
+        // 4. Árboles en grupos determinísticos con variantes
+        // Usamos un array paralelo para guardar la variante de cada árbol
+        arbolVariantesMap = new int[ancho * alto]; // 0=roble, 1=pino, 2=seco, 3=otoñal
         for (int i = 0; i < 25; i++) {
             int x = (int) Math.floorMod((long) i * 63856089, ancho);
             int y = (int) Math.floorMod(((long) i * 49349659) >> 5, alto);
             if (tiles[x + y * ancho] == TILE_CESPED) {
                 tiles[x + y * ancho] = TILE_ARBOL;
+                int variante = i % spriteArbolVariantes.length;
+                arbolVariantesMap[x + y * ancho] = variante;
                 if (x + 1 < ancho && tiles[x + 1 + y * ancho] == TILE_CESPED && i % 3 == 0) {
                     tiles[x + 1 + y * ancho] = TILE_ARBOL;
+                    arbolVariantesMap[x + 1 + y * ancho] = (i + 1) % spriteArbolVariantes.length;
                 }
             }
         }
@@ -208,7 +219,8 @@ public class Nivel {
             }
         }
 
-        // 8. Arbustos decorativos (registrados para dibujar sobre césped, no reemplazan el tile)
+        // 8. Arbustos decorativos con variantes
+        // Formato: [x_px, y_px, variante] donde variante 0=verde, 1=florido, 2=seco, 3=bayas
         for (int i = 0; i < 45; i++) {
             int tx = (int) Math.floorMod((long) i * 43856097, ancho);
             int ty = (int) Math.floorMod(((long) i * 31349671) >> 7, alto);
@@ -217,7 +229,8 @@ public class Nivel {
                 int dx = tx - cx;
                 int dy = ty - cy;
                 if (dx * dx + dy * dy > 36) { // Fuera del área segura central
-                    arbustos.add(new int[]{tx * LADO_TILE, ty * LADO_TILE});
+                    int variante = i % 4;
+                    arbustos.add(new int[]{tx * LADO_TILE, ty * LADO_TILE, variante});
                 }
             }
         }
@@ -669,6 +682,57 @@ public class Nivel {
         }
     }
 
+    /**
+     * Renderiza las copas de los árboles (parte transparente superior) sobre las entidades
+     * para evitar clipping visual donde el jugador aparece detrás de la copa del árbol.
+     * Solo dibuja la parte superior del árbol (copa) que tiene alpha.
+     * Usa la variante de árbol correspondiente (roble, pino, seco, otoñal).
+     */
+    private void renderizarCopasArboles(Pantalla pantalla) {
+        int camX = pantalla.obtenerCompensacionX();
+        int camY = pantalla.obtenerCompensacionY();
+
+        int xInicio = camX / LADO_TILE - 1;
+        int yInicio = camY / LADO_TILE - 1;
+        int xFin = xInicio + pantalla.obtenerAncho() / LADO_TILE + 3;
+        int yFin = yInicio + pantalla.obtenerAlto() / LADO_TILE + 3;
+
+        xInicio = Math.max(0, xInicio);
+        yInicio = Math.max(0, yInicio);
+        xFin = Math.min(ancho, xFin);
+        yFin = Math.min(alto, yFin);
+
+        for (int y = yInicio; y < yFin; y++) {
+            for (int x = xInicio; x < xFin; x++) {
+                int tile = tiles[x + y * ancho];
+                if (tile == TILE_ARBOL) {
+                    int varianteIdx = arbolVariantesMap[x + y * ancho];
+                    Sprite arbolSprite = (varianteIdx >= 0 && varianteIdx < spriteArbolVariantes.length)
+                        ? spriteArbolVariantes[varianteIdx] : spriteArbol;
+                    int dx = x * LADO_TILE - camX;
+                    int dy = y * LADO_TILE - camY;
+                    // Dibujar solo la copa (parte superior ~22px) con alpha
+                    BufferedImage img = arbolSprite.getImagen();
+                    if (img != null) {
+                        int copaAlto = 22;
+                        int sourceY = 0;
+                        int sourceHeight = copaAlto;
+                        int destY = dy;
+                        int destHeight = copaAlto;
+
+                        // Culling
+                        if (dx + 32 < 0 || dx >= pantalla.obtenerAncho() ||
+                            dy + destHeight < 0 || dy >= pantalla.obtenerAlto()) continue;
+
+                        // Usar método público de Pantalla para drawImage con source rect
+                        pantalla.dibujarImagenConSourceRect(img, dx, destY, 32, destHeight,
+                            0, sourceY, 32, sourceHeight);
+                    }
+                }
+            }
+        }
+    }
+
     public boolean esTransitable(int tileX, int tileY) {
         if (tileX < 0 || tileX >= ancho || tileY < 0 || tileY >= alto) return false;
         int tile = tiles[tileX + tileY * ancho];
@@ -710,16 +774,24 @@ public class Nivel {
         for (int[] arbusto : arbustos) {
             int ax = arbusto[0];
             int ay = arbusto[1];
-            // Culling rápido
-            if (ax + spriteArbusto.lado < 0 || ax >= pantalla.obtenerAncho() ||
-                ay + spriteArbusto.lado < 0 || ay >= pantalla.obtenerAlto()) continue;
-            pantalla.dibujarSpriteConAlpha(ax, ay, spriteArbusto, 1.0f, false);
+            int variante = (arbusto.length > 2) ? arbusto[2] : 0;
+            Sprite arbustoSprite = (variante >= 0 && variante < spriteArbustoVariantes.length)
+                ? spriteArbustoVariantes[variante] : spriteArbusto;
+            // Culling con compensación de cámara (camX/camY ya definidos arriba)
+            int dx = ax - camX;
+            int dy = ay - camY;
+            if (dx + arbustoSprite.lado < 0 || dx >= pantalla.obtenerAncho() ||
+                dy + arbustoSprite.lado < 0 || dy >= pantalla.obtenerAlto()) continue;
+            pantalla.dibujarSpriteConAlpha(ax, ay, arbustoSprite, 1.0f, false);
         }
 
         // Renderizar entidades (partículas, enemigos, orbes, etc.)
         for (Entidad e : entidades) {
             e.renderizar(pantalla);
         }
+
+        // Renderizar copas de árboles (transparentes) sobre las entidades para evitar clipping visual
+        renderizarCopasArboles(pantalla);
 
         // Renderizar jugador al final (encima de todo)
         jugador.renderizar(pantalla);
@@ -848,10 +920,13 @@ public class Nivel {
         for (int[] arbusto : arbustos) {
             int ax = arbusto[0];
             int ay = arbusto[1];
-            BufferedImage cached = pantalla.obtenerTileCache(spriteArbusto);
+            int variante = (arbusto.length > 2) ? arbusto[2] : 0;
+            Sprite arbustoSprite = (variante >= 0 && variante < spriteArbustoVariantes.length)
+                ? spriteArbustoVariantes[variante] : spriteArbusto;
+            BufferedImage cached = pantalla.obtenerTileCache(arbustoSprite);
             if (cached != null) {
                 rs.entidades.add(new RenderState.EntitySnapshot(
-                    ax, ay, spriteArbusto.lado, spriteArbusto.lado, cached, 1.0f, false
+                    ax, ay, arbustoSprite.lado, arbustoSprite.lado, cached, 1.0f, false
                 ));
             }
         }

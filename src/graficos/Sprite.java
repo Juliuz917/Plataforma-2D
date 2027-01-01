@@ -47,7 +47,9 @@ public final class Sprite {
     public static Sprite agua;
     public static Sprite piedra;
     public static Sprite arbol;
+    public static Sprite[] arbolVariantes; // Roble, pino, seco, otoñal
     public static Sprite arbusto; // Arbusto decorativo
+    public static Sprite[] arbustoVariantes; // Variedad de arbustos
     public static Sprite muro;
     public static Sprite arena;           // Tile de desierto
     public static Sprite lavaTile;        // Tile de lava (daña al jugador)
@@ -96,7 +98,19 @@ public final class Sprite {
         agua = crearAgua(32);
         piedra = crearPiedraDetallada(32);
         arbol = crearArbol(32);
+        arbolVariantes = new Sprite[]{
+            crearArbol(32),                    // 0: Roble base
+            crearPino(32),                     // 1: Pino
+            crearArbolSeco(32),                // 2: Seco/muerto
+            crearArbolOtonal(32)               // 3: Otoñal
+        };
         arbusto = crearArbusto(32);
+        arbustoVariantes = new Sprite[]{
+            crearArbusto(32),                  // 0: Arbusto verde
+            crearArbustoFlorido(32),           // 1: Con flores
+            crearArbustoSeco(32),              // 2: Seco
+            crearArbustoBayas(32)              // 3: Con bayas
+        };
         muro = crearMuro(32);
         arena = crearArena(32);
         lavaTile = crearLavaTile(32);
@@ -379,6 +393,165 @@ public final class Sprite {
             if (by + 1 < lado) s.pixeles[bidx + lado] = 0xFF66BB6A;
         }
 
+        return s;
+    }
+
+    // ==================== VARIANTES DE ÁRBOLES ====================
+
+    private static Sprite crearPino(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        // Tronco más delgado
+        for (int y = lado - 8; y < lado; y++) {
+            for (int x = cx - 2; x <= cx + 2; x++) {
+                if (x >= 0 && x < lado) {
+                    float t = (y - (lado - 8)) / 8.0f;
+                    int r = (int) (101 + (60 - 101) * t);
+                    int g = (int) (67 + (30 - 67) * t);
+                    int b = (int) (33 + (15 - 33) * t);
+                    s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        // Copa triangular (pino)
+        for (int y = 1; y < lado - 8; y++) {
+            int radio = (lado - 9 - y) / 2 + 3;
+            for (int x = cx - radio; x <= cx + radio; x++) {
+                if (x >= 0 && x < lado) {
+                    float t = (float) (radio - Math.abs(x - cx)) / radio;
+                    int r = (int) (0 + (20 - 0) * t);
+                    int g = (int) (80 + (120 - 80) * t);
+                    int b = (int) (0 + (20 - 0) * t);
+                    int a = (int) (255 * (0.7f + t * 0.3f));
+                    s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearArbolSeco(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        // Tronco grisáceo
+        for (int y = lado - 10; y < lado; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                if (x >= 0 && x < lado) {
+                    int r = 120, g = 100, b = 80;
+                    s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        // Pocas hojas marrones
+        for (int y = 3; y < lado - 10; y++) {
+            int radio = 4;
+            for (int x = cx - radio; x <= cx + radio; x++) {
+                if (x >= 0 && x < lado && Math.random() < 0.3) {
+                    int r = 139, g = 90, b = 43;
+                    int a = 180;
+                    s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearArbolOtonal(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        // Tronco
+        for (int y = lado - 10; y < lado; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                if (x >= 0 && x < lado) {
+                    float t = (y - (lado - 10)) / 10.0f;
+                    int r = (int) (139 + (100 - 139) * t);
+                    int g = (int) (69 + (40 - 69) * t);
+                    int b = (int) (19 + (10 - 19) * t);
+                    s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        // Copa otoñal: naranja/rojo/amarillo
+        for (int y = 2; y < lado - 10; y++) {
+            int radio = (lado - 12 - y) / 2 + 5;
+            for (int x = cx - radio; x <= cx + radio; x++) {
+                if (x >= 0 && x < lado) {
+                    int dist = (x - cx) * (x - cx) + (y - (lado - 12)) * (y - (lado - 12));
+                    if (dist <= radio * radio) {
+                        float t = (float) Math.sqrt(dist) / radio;
+                        int colorIdx = (x + y * 7) % 3;
+                        int r, g, b;
+                        if (colorIdx == 0) { r = 200; g = 100; b = 30; } // Naranja
+                        else if (colorIdx == 1) { r = 180; g = 40; b = 20; } // Rojo
+                        else { r = 220; g = 180; b = 30; } // Amarillo
+                        int a = (int) (255 * (1.0f - t * 0.2f));
+                        s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        return s;
+    }
+
+    // ==================== VARIANTES DE ARBUSTOS ====================
+
+    private static Sprite crearArbustoFlorido(int lado) {
+        Sprite s = crearArbusto(lado);
+        // Añadir flores aleatorias
+        Random rnd = new Random(12345);
+        for (int i = 0; i < 15; i++) {
+            int x = rnd.nextInt(lado - 4) + 2;
+            int y = rnd.nextInt(lado - 4) + 2;
+            if (s.pixeles[x + y * lado] != 0) {
+                int color = (rnd.nextInt(3) == 0) ? 0xFFFF5252 : (rnd.nextInt(2) == 0 ? 0xFFFFD54F : 0xFFFFFFFF);
+                s.pixeles[x + y * lado] = color;
+                if (x + 1 < lado) s.pixeles[x + 1 + y * lado] = color;
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearArbustoSeco(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2 + 2;
+        for (int capa = 0; capa < 2; capa++) {
+            int radio = 9 - capa * 2;
+            int offsetY = capa * 2;
+            for (int y = -radio; y <= radio; y++) {
+                for (int x = -radio; x <= radio; x++) {
+                    if (x * x + y * y <= radio * radio) {
+                        int px = cx + x;
+                        int py = cy + y - offsetY;
+                        if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                            float dist = (float) Math.sqrt(x * x + y * y) / radio;
+                            int r = (int) (120 - 20 * dist);
+                            int g = (int) (100 - 20 * dist);
+                            int b = (int) (60 - 10 * dist);
+                            int a = (int) (200 * (1.0f - dist * 0.1f));
+                            s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                        }
+                    }
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearArbustoBayas(int lado) {
+        Sprite s = crearArbusto(lado);
+        Random rnd = new Random(54321);
+        for (int i = 0; i < 10; i++) {
+            int x = rnd.nextInt(lado - 4) + 2;
+            int y = rnd.nextInt(lado - 4) + 2;
+            if (s.pixeles[x + y * lado] != 0) {
+                s.pixeles[x + y * lado] = 0xFFFF1744; // Baya roja
+            }
+        }
         return s;
     }
 

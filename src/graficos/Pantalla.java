@@ -244,11 +244,24 @@ public class Pantalla {
         g.setComposite(AlphaComposite.SrcOver);
     }
     
-    private Graphics2D obtenerG2D() {
+    // Package-private para acceso desde Nivel (mismo módulo lógico)
+    Graphics2D obtenerG2D() {
         // Retornar el g2d del buffer activo (ya validado en actualizarFrame())
         // Nunca mezclar: si usarVolatil, dibujar siempre en bufferVolatil para que
         // obtenerBufferFinal() muestre lo mismo que se dibujó.
         return g2d;
+    }
+
+    /**
+     * Dibuja una imagen con rectángulo de origen (source rect) para atlas/spritesheet.
+     * Útil para renderizar partes de un sprite (ej. copa de árbol con alpha).
+     */
+    public void dibujarImagenConSourceRect(BufferedImage img, int dx, int dy, int dw, int dh,
+            int sx, int sy, int sw, int sh) {
+        Graphics2D g = obtenerG2D();
+        if (img != null && g != null) {
+            g.drawImage(img, dx, dy, dx + dw, dy + dh, sx, sy, sx + sw, sy + sh, null);
+        }
     }
     
     // ==================== DIBUJADO DE SPRITES CON ALPHA BLENDING POR GPU ====================
