@@ -56,6 +56,9 @@ public final class Sprite {
     public static Sprite hieloTile;       // Tile de hielo (resbaladizo)
     public static Sprite bosqueSuelo;     // Suelo de bosque
     public static Sprite cactus;          // Decoración de desierto
+    public static Sprite pantanoSuelo;    // Suelo de pantano (verde oscuro)
+    public static Sprite cristalSuelo;    // Suelo de cristal (púrpura brillante)
+    public static Sprite nieblaSuelo;     // Suelo de niebla (gris azulado)
     public static Sprite cespedProgramatico;
     public static Sprite[] cespedVariantes;
     public static BufferedImage cespedAtlas;
@@ -120,6 +123,9 @@ public final class Sprite {
         hieloTile = crearHieloTile(32);
         bosqueSuelo = crearBosqueSuelo(32);
         cactus = crearCactus(32);
+        pantanoSuelo = crearPantanoSuelo(32);
+        cristalSuelo = crearCristalSuelo(32);
+        nieblaSuelo = crearNieblaSuelo(32);
         cespedVariantes = new Sprite[8];
         for (int i = 0; i < cespedVariantes.length; i++) {
             cespedVariantes[i] = crearCesped(32, i);
@@ -2245,6 +2251,96 @@ public final class Sprite {
         // Remaches de armadura (puntos pequeños)
         s.pixeles[(cx-6) + (cy-1)*lado] = 0xFF666666;
         s.pixeles[(cx+6) + (cy-1)*lado] = 0xFF666666;
+        return s;
+    }
+
+    private static Sprite crearPantanoSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        // Pantano: verde oscuro y fangoso
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float dx = x - lado / 2f;
+                float dy = y - lado / 2f;
+                float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                float t = Math.min(1.0f, dist / (lado / 2f));
+                t = t * t * (3.0f - 2.0f * t);
+                int r = (int) (20 + 40 * t);
+                int g = (int) (60 + 40 * t);
+                int b = (int) (30 + 30 * t);
+                int a = 255;
+                s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        // Manchas más oscuras (barro)
+        for (int i = 0; i < 8; i++) {
+            int mx = (int) (Math.random() * lado);
+            int my = (int) (Math.random() * lado);
+            for (int y = -2; y <= 2; y++) {
+                for (int x = -2; x <= 2; x++) {
+                    int px = mx + x, py = my + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF102A10;
+                    }
+                }
+            }
+        }
+        return s;
+    }
+
+    private static Sprite crearCristalSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        // Cristal: púrpura brillante con facetas
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float dx = x - lado / 2f;
+                float dy = y - lado / 2f;
+                float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                float t = Math.min(1.0f, dist / (lado / 2f));
+                int r = (int) (100 + 80 * (1.0f - t));
+                int g = (int) (50 + 60 * (1.0f - t));
+                int b = (int) (180 + 75 * (1.0f - t));
+                int a = 255;
+                s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        // Líneas de faceta (cruz central)
+        int cx = lado / 2;
+        for (int i = 0; i < lado; i++) {
+            s.pixeles[i + cx * lado] = 0xFF7040C0;
+            s.pixeles[cx + i * lado] = 0xFF7040C0;
+        }
+        return s;
+    }
+
+    private static Sprite crearNieblaSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        int r = 140, g = 150, b = 170;
+        // Niebla: gris azulado semitransparente
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int a = 220;
+                s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        // Remolinos de niebla
+        for (int i = 0; i < 6; i++) {
+            int mx = (int) (Math.random() * lado);
+            int my = (int) (Math.random() * lado);
+            for (int y = -3; y <= 3; y++) {
+                for (int x = -3; x <= 3; x++) {
+                    int px = mx + x, py = my + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float) Math.sqrt(x * x + y * y);
+                        if (d <= 3) {
+                            int na = (int) (180 * (1.0f - d / 3.0f));
+                            int idx = px + py * lado;
+                            int oldA = (s.pixeles[idx] >> 24) & 0xFF;
+                            s.pixeles[idx] = (Math.min(255, oldA + na) << 24) | (r << 16) | (g << 8) | b;
+                        }
+                    }
+                }
+            }
+        }
         return s;
     }
 

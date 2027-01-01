@@ -35,6 +35,9 @@ public class Nivel {
     public static final int TILE_LAVA_DAÑO = 9; // Lava que daña al jugador
     public static final int TILE_HIELO = 10;  // Hielo - resbaladizo
     public static final int TILE_BOSQUE = 11; // Suelo de bosque - solo visual
+    public static final int TILE_PANTANO = 12; // Pantano - movimiento lento
+    public static final int TILE_CRISTAL = 13; // Cristal - brilla, daño leve
+    public static final int TILE_NIEBLA = 14;  // Niebla - visual
 
     private int ancho, alto;
     private int[] tiles;
@@ -71,6 +74,9 @@ public class Nivel {
     private static final int BIOMA_LAVA = 2;
     private static final int BIOMA_HIELO = 3;
     private static final int BIOMA_BOSQUE = 4;
+    private static final int BIOMA_PANTANO = 5;  // Agua estancada, movimiento lento
+    private static final int BIOMA_CRISTAL = 6;  // Suelo brillante, púrpura
+    private static final int BIOMA_NIEBLA = 7;   // Niebla, reduce visibilidad
 
     // Sprites para tiles
     private Sprite spriteCesped;
@@ -257,6 +263,15 @@ public class Nivel {
 
         // Bioma 4: Bosque - área grande en la parte inferior izquierda
         aplicarBioma(cx - 18, cy + 12, 20, 15, BIOMA_BOSQUE, cx, cy, radioSeguro);
+
+        // Bioma 5: Pantano - área media en la parte superior central
+        aplicarBioma(cx - 10, cy - 12, 12, 10, BIOMA_PANTANO, cx, cy, radioSeguro);
+
+        // Bioma 6: Cristal - área pequeña en la parte inferior central
+        aplicarBioma(cx - 6, cy + 18, 10, 8, BIOMA_CRISTAL, cx, cy, radioSeguro);
+
+        // Bioma 7: Niebla - área mediana en la parte central derecha
+        aplicarBioma(cx + 10, cy - 6, 10, 12, BIOMA_NIEBLA, cx, cy, radioSeguro);
     }
 
     /**
@@ -287,6 +302,15 @@ public class Nivel {
                         break;
                     case BIOMA_BOSQUE:
                         tiles[x + y * ancho] = TILE_BOSQUE;
+                        break;
+                    case BIOMA_PANTANO:
+                        tiles[x + y * ancho] = TILE_PANTANO;
+                        break;
+                    case BIOMA_CRISTAL:
+                        tiles[x + y * ancho] = TILE_CRISTAL;
+                        break;
+                    case BIOMA_NIEBLA:
+                        tiles[x + y * ancho] = TILE_NIEBLA;
                         break;
                 }
             }
