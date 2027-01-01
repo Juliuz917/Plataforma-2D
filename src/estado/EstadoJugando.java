@@ -10,6 +10,7 @@ import graficos.Sprite;
 import graficos.FuenteBitmap;
 import graficos.EstiloUI;
 import graficos.RenderState;
+import graficos.NumerosDanio;
 import control.Teclado;
 import niveles.Nivel;
 import audio.AudioManager;
@@ -157,6 +158,9 @@ public class EstadoJugando extends EstadoJuego {
 
         // 3. Partículas del pool (mundo, afectado por cámara/shake)
         emisorParticulas.construirRenderState(rs, pantalla);
+
+        // 3b. Números de daño/curación flotantes (espacio de mundo convertido a pantalla)
+        NumerosDanio.construirRenderState(rs, pantalla);
 
         // 4. Efectos de pantalla (flash daño)
         if (flashDanio > 0) {

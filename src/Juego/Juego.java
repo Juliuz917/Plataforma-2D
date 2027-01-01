@@ -6,6 +6,7 @@ import estado.EstadoJuego;
 import estado.EstadoMenu;
 import estado.EstadoOpciones;
 import entidades.Jugador;
+import graficos.NumerosDanio;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.RenderThread;
@@ -220,6 +221,8 @@ public class Juego extends Canvas implements Runnable {
         estadoActual.entrar();
         enTransicion = false;
         fadeTransicion = 0.0f;
+        hitStopTicks = 0;
+        NumerosDanio.limpiar();
     }
 
     /**
@@ -356,6 +359,7 @@ public class Juego extends Canvas implements Runnable {
                 estadoActual = estadoPendiente;
                 estadoPendiente = null;
                 hitStopTicks = 0;
+                NumerosDanio.limpiar();
                 if (estadoActual != null) {
                     estadoActual.entrar();
                 }
@@ -374,6 +378,7 @@ public class Juego extends Canvas implements Runnable {
                 hitStopTicks--;
             } else {
                 estadoActual.actualizar();
+                NumerosDanio.actualizar();
             }
         }
 

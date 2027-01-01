@@ -1,5 +1,6 @@
 package entidades;
 
+import graficos.NumerosDanio;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
@@ -14,6 +15,8 @@ public class Enemigo extends Entidad {
     private int ataque;
     private int recompensaExp;
     private int tickIA = 0;
+    private double velObjetivoX = 0;
+    private double velObjetivoY = 0;
     private int tickAtaque = 0;
     private final int COOLDOWN_ATAQUE = 60; // 1 segundo entre golpes al jugador
     private Jugador objetivo;
@@ -131,17 +134,21 @@ public class Enemigo extends Entidad {
             actualizarFaseJefe();
         }
 
-        // IA: perseguir al jugador con movimiento suave (aceleración/desaceleración)
-        double targetVelX = 0, targetVelY = 0;
+        // IA: perseguir al jugador con movimiento suave (aceleración/desaceleración).
+        // La velocidad objetivo se conserva entre ticks de IA: antes se reseteaba a 0
+        // cada tick, por lo que el enemigo solo recibía un impulso cada 5-10 ticks y
+        // avanzaba ~2-3 px/s en lugar de su velocidad real.
         moviendose = false;
 
-        // El jefe tiene rango de detección mayor y IA más frecuente
-        int rangoDeteccion = esJefe ? 350 : 220;
+        // Los enemigos siempre persiguen al jugador (antes el rango de 220 px era
+        // menor que la distancia mínima de spawn de 8 tiles = 256 px, así que muchos
+        // enemigos se quedaban quietos en su punto de aparición toda la oleada).
+        // El jefe usa IA más frecuente y un rango aún mayor en fases 2 y 3.
+        int rangoDeteccion = 10000;
         int tickIAFrecuencia = esJefe ? 5 : 10;
 
-        // Fase 2 y 3 del jefe: rango de detección mayor y más frecuente
+        // Fase 2 y 3 del jefe: IA más frecuente
         if (esJefe && faseActual >= 2) {
-            rangoDeteccion = 450;
             tickIAFrecuencia = 3;
         }
 
@@ -165,17 +172,22 @@ public class Enemigo extends Entidad {
                 double dist = Math.sqrt(dx * dx + dy * dy);
 
                 if (dist > 0 && dist < rangoDeteccion) {
-                    targetVelX = (dx / dist) * velocidadBase;
-                    targetVelY = (dy / dist) * velocidadBase;
-                    moviendose = true;
+                    velObjetivoX = (dx / dist) * velocidadBase;
+                    velObjetivoY = (dy / dist) * velocidadBase;
+                } else {
+                    velObjetivoX = 0;
+                    velObjetivoY = 0;
                 }
             }
 
-            // Interpolar velocidad actual hacia objetivo (suavizado de movimiento)
-            velX += (targetVelX - velX) * 0.3;
-            velY += (targetVelY - velY) * 0.3;
+            // Interpolar velocidad actual hacia la objetivo cada tick (suavizado)
+            velX += (velObjetivoX - velX) * 0.3;
+            velY += (velObjetivoY - velY) * 0.3;
             x += velX;
             y += velY;
+            if (Math.abs(velX) > 0.05 || Math.abs(velY) > 0.05) {
+                moviendose = true;
+            }
         }
 
         // SILVANO: se cura lentamente cuando está en césped
@@ -313,8 +325,16 @@ public class Enemigo extends Entidad {
      * @param dirY Dirección Y del ataque (-1 a 1)
      */
     public void recibirDanio(int cantidad, double dirX, double dirY) {
+        recibirDanio(cantidad, dirX, dirY, false);
+    }
+
+    /**
+     * Recibe daño con indicador de crítico para el número flotante.
+     */
+    public void recibirDanio(int cantidad, double dirX, double dirY, boolean critico) {
         if (eliminado || cantidad <= 0) return;
         vida -= cantidad;
+        NumerosDanio.agregar(x + ancho / 2.0, y + 4, cantidad, critico);
         // Aplicar knockback: el enemigo es empujado en dirección opuesta al ataque
         int fuerzaKnockback = esJefe ? 3 : 6; // Jefe resiste más el knockback
         knockbackX = dirX * fuerzaKnockback;

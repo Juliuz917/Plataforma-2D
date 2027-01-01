@@ -1,6 +1,7 @@
 package entidades;
 
 import control.Teclado;
+import graficos.NumerosDanio;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
@@ -354,7 +355,7 @@ public class Jugador extends Entidad {
                     } else {
                         kx = 1; ky = 0;
                     }
-                    ((Enemigo) e).recibirDanio(danio, kx, ky);
+                    ((Enemigo) e).recibirDanio(danio, kx, ky, esCritico);
                     if (esCritico) Juego.solicitarHitStop(4);
 
                     System.out.println("¡Giratorio golpeó! Daño: " + danio + (esCritico ? " CRÍTICO!" : ""));
@@ -443,7 +444,7 @@ public class Jugador extends Entidad {
                     } else {
                         kx = 1; ky = 0;
                     }
-                    ((Enemigo) e).recibirDanio(danioFinal, kx, ky);
+                    ((Enemigo) e).recibirDanio(danioFinal, kx, ky, esCritico);
                     // Hit-stop extra en golpes críticos o cargados (impacto "pesado")
                     if (esCritico) Juego.solicitarHitStop(4);
                     if (ataqueCargado) Juego.solicitarHitStop(5);
@@ -483,6 +484,7 @@ public class Jugador extends Entidad {
 
         vida -= dañoFinal;
         if (vida < 0) vida = 0;
+        NumerosDanio.agregarJugador(x + ancho / 2.0, y - 2, dañoFinal);
         tickInvencibilidad = DURACION_INVENCIBILIDAD;
 
         // Generar partículas de daño (rojas) usando el pool
@@ -509,8 +511,13 @@ public class Jugador extends Entidad {
     }
 
     public void curar(int cantidad) {
+        int vidaAntes = vida;
         vida += cantidad;
         if (vida > vidaMaxima) vida = vidaMaxima;
+        int curadoReal = vida - vidaAntes;
+        if (curadoReal > 0) {
+            NumerosDanio.agregarCuracion(x + ancho / 2.0, y - 2, curadoReal);
+        }
         // Partículas de curación (verdes) usando el pool
         if (emisorParticulas != null) {
             double cx = x + ancho / 2.0;

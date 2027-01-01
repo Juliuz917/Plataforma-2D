@@ -11,6 +11,7 @@ public class EstadoGameOver extends EstadoJuego {
     private int opcionSeleccionada = 0;
     private String[] opciones = {"Reintentar", "Menu Principal", "Salir"};
     private int tickTitulo = 0;
+    private int tickSeleccion = 0;
     private float brillo = 0.0f;
     private boolean brilloSubiendo = true;
 
@@ -34,6 +35,7 @@ public class EstadoGameOver extends EstadoJuego {
     @Override
     public void actualizar() {
         tickTitulo++;
+        if (tickSeleccion < 1000) tickSeleccion++;
 
         // Animación de brillo pulsante para el texto GAME OVER
         if (brilloSubiendo) {
@@ -54,9 +56,11 @@ public class EstadoGameOver extends EstadoJuego {
         boolean abajo = teclado.abajoPresionado || teclado.sPresionado;
         if (arriba && !abajo) {
             opcionSeleccionada = (opcionSeleccionada - 1 + opciones.length) % opciones.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         } else if (abajo && !arriba) {
             opcionSeleccionada = (opcionSeleccionada + 1) % opciones.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
         if (teclado.enterPresionado) {
@@ -118,10 +122,11 @@ public class EstadoGameOver extends EstadoJuego {
 
         EstiloUI.separador(rs, panelX + 24, panelY + 118, panelW - 48, 0xFF3E2028);
 
-        // Opciones
+        // Opciones (con "pop" del botón seleccionado)
+        int popSeleccion = Math.round((1f - EstiloUI.easeOutCubic(Math.min(1f, tickSeleccion / 8f))) * 4f);
         for (int i = 0; i < opciones.length; i++) {
             boolean seleccionado = (i == opcionSeleccionada);
-            int y = panelY + 140 + i * 44;
+            int y = panelY + 140 + i * 44 - (seleccionado ? popSeleccion : 0);
             String texto = (seleccionado ? ">> " : "   ") + opciones[i].toUpperCase() + (seleccionado ? " <<" : "   ");
             EstiloUI.boton(rs, texto, w / 2, y, panelW - 70, 2, seleccionado, 0xFFFF5566, pulso);
         }

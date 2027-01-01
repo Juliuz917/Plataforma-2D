@@ -12,6 +12,7 @@ public class EstadoPausa extends EstadoJuego {
     private int opcionSeleccionada = 0;
     private String[] opciones = {"Continuar", "Menu Principal", "Salir"};
     private int tickTitulo = 0;
+    private int tickSeleccion = 0;
 
     public EstadoPausa(Juego juego, Teclado teclado, Pantalla pantalla, EstadoJugando anterior) {
         super(juego, teclado, pantalla);
@@ -21,6 +22,7 @@ public class EstadoPausa extends EstadoJuego {
     @Override
     public void actualizar() {
         tickTitulo++;
+        if (tickSeleccion < 1000) tickSeleccion++;
 
         if (teclado.escapePresionado) {
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
@@ -31,9 +33,11 @@ public class EstadoPausa extends EstadoJuego {
         boolean abajo = teclado.abajoPresionado || teclado.sPresionado;
         if (arriba && !abajo) {
             opcionSeleccionada = (opcionSeleccionada - 1 + opciones.length) % opciones.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         } else if (abajo && !arriba) {
             opcionSeleccionada = (opcionSeleccionada + 1) % opciones.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
         if (teclado.enterPresionado) {
@@ -74,10 +78,11 @@ public class EstadoPausa extends EstadoJuego {
         EstiloUI.textoCentrado(rs, "PAUSA", w / 2, panelY + 22, EstiloUI.mezclar(EstiloUI.BLANCO, EstiloUI.ACENTO, pulso), 2);
         EstiloUI.separador(rs, panelX + 24, panelY + 48, panelW - 48, EstiloUI.BORDE_SUAVE);
 
-        // 4. Opciones
+        // 4. Opciones (con "pop" del botón seleccionado)
+        int popSeleccion = Math.round((1f - EstiloUI.easeOutCubic(Math.min(1f, tickSeleccion / 8f))) * 4f);
         for (int i = 0; i < opciones.length; i++) {
             boolean seleccionado = (i == opcionSeleccionada);
-            int y = panelY + 74 + i * 46;
+            int y = panelY + 74 + i * 46 - (seleccionado ? popSeleccion : 0);
             String texto = (seleccionado ? ">> " : "   ") + opciones[i].toUpperCase() + (seleccionado ? " <<" : "   ");
             EstiloUI.boton(rs, texto, w / 2, y, panelW - 44, 2, seleccionado, EstiloUI.ACENTO, pulso);
         }

@@ -12,6 +12,7 @@ public class EstadoMenu extends EstadoJuego {
     private int opcionSeleccionada = 0;
     private String[] opciones = {"Jugar", "Opciones", "Salir"};
     private int tickTitulo = 0;
+    private int tickSeleccion = 0;
     private float brilloTitulo = 0.0f;
     private boolean brilloSubiendo = true;
 
@@ -22,6 +23,7 @@ public class EstadoMenu extends EstadoJuego {
     @Override
     public void actualizar() {
         tickTitulo++;
+        if (tickSeleccion < 1000) tickSeleccion++;
 
         // Animación de brillo del título (pulsante)
         if (brilloSubiendo) {
@@ -42,9 +44,11 @@ public class EstadoMenu extends EstadoJuego {
         boolean navegarAbajo = teclado.abajoPresionado || teclado.sPresionado;
         if (navegarArriba && !navegarAbajo) {
             opcionSeleccionada = (opcionSeleccionada + opciones.length - 1) % opciones.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         } else if (navegarAbajo && !navegarArriba) {
             opcionSeleccionada = (opcionSeleccionada + 1) % opciones.length;
+            tickSeleccion = 0;
             Juego.getAudio().reproducir(AudioManager.SFX_MENU);
         }
         if (teclado.enterPresionado) {
@@ -102,9 +106,11 @@ public class EstadoMenu extends EstadoJuego {
         int panelY = 224 + desliz;
         EstiloUI.panel(rs, panelX, panelY, panelW, panelH, EstiloUI.PANEL, EstiloUI.BORDE);
 
+        // "Pop" del botón seleccionado al cambiar de opción (ease-out)
+        int popSeleccion = Math.round((1f - EstiloUI.easeOutCubic(Math.min(1f, tickSeleccion / 8f))) * 4f);
         for (int i = 0; i < opciones.length; i++) {
             boolean seleccionado = (i == opcionSeleccionada);
-            int y = panelY + 22 + i * 40;
+            int y = panelY + 22 + i * 40 - (seleccionado ? popSeleccion : 0);
             String texto = (seleccionado ? ">> " : "   ") + opciones[i].toUpperCase() + (seleccionado ? " <<" : "   ");
             EstiloUI.boton(rs, texto, w / 2, y, panelW - 24, 2, seleccionado, EstiloUI.ACENTO, pulso);
         }

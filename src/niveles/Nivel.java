@@ -451,15 +451,39 @@ public class Nivel {
     }
 
     private void spawnEnemigoOleada() {
-        // Buscar posición alejada del jugador y transitable
+        // Buscar posición alrededor del jugador (entre 8 y 15 tiles) para que los
+        // enemigos lleguen en pocos segundos en lugar de aparecer al otro lado del mapa.
         int intentos = 0;
-        int x, y;
-        do {
-            x = random.nextInt(ancho - 4) + 2;
-            y = random.nextInt(alto - 4) + 2;
+        int x = 0, y = 0;
+        boolean encontrado = false;
+        double jugadorTx = jugador.getX() / LADO_TILE;
+        double jugadorTy = jugador.getY() / LADO_TILE;
+        while (intentos < 100 && !encontrado) {
+            double angulo = random.nextDouble() * Math.PI * 2;
+            double distancia = 8.0 + random.nextDouble() * 7.0; // 8..15 tiles
+            int tx = (int) Math.round(jugadorTx + Math.cos(angulo) * distancia);
+            int ty = (int) Math.round(jugadorTy + Math.sin(angulo) * distancia);
+            // Envolver dentro del mapa manteniendo un margen de 2 tiles
+            int rangoX = Math.max(1, ancho - 4);
+            int rangoY = Math.max(1, alto - 4);
+            tx = Math.floorMod(tx - 2, rangoX) + 2;
+            ty = Math.floorMod(ty - 2, rangoY) + 2;
+            x = tx;
+            y = ty;
             intentos++;
-            if (intentos > 100) return;
-        } while (!esTransitable(x, y) || distanciaAlJugador(x, y) < 8);
+            if (esTransitable(x, y) && distanciaAlJugador(x, y) >= 8) {
+                encontrado = true;
+            }
+        }
+        if (!encontrado) {
+            // Fallback: cualquier punto transitable suficientemente lejos del jugador
+            do {
+                x = random.nextInt(ancho - 4) + 2;
+                y = random.nextInt(alto - 4) + 2;
+                intentos++;
+                if (intentos > 300) return;
+            } while (!esTransitable(x, y) || distanciaAlJugador(x, y) < 8);
+        }
 
         // Cada oleada de jefe genera un solo jefe; el resto son enemigos de apoyo.
         Enemigo.TipoEnemigo tipo;
