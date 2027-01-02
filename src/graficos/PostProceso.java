@@ -43,6 +43,9 @@ public class PostProceso {
     // LUT para color grading (256 entradas RGBA)
     private int[] colorLUT = new int[256];
 
+    // Cache de colores para evitar new Color() por frame en color grading
+    private final java.util.Map<Integer, Color> colorCacheUI = new java.util.HashMap<>();
+
     public PostProceso(int ancho, int alto) {
         this.ancho = ancho;
         this.alto = alto;
@@ -190,9 +193,11 @@ public class PostProceso {
     private void aplicarColorGrading(Graphics2D g) {
         float alphaBrillo = Math.abs(brillo - 1.0f) * 0.3f;
         if (alphaBrillo > 0f) {
+            // Evitar new Color() por frame: usar color cacheado (blanco o negro con alpha)
             int brilloColor = brillo > 1.0f ? 0xFFFFFFFF : 0xFF000000;
+            Color c = colorCacheUI.computeIfAbsent(brilloColor, k -> new Color(k, true));
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alphaBrillo));
-            g.setColor(new Color(brilloColor, true));
+            g.setColor(c);
             g.fillRect(0, 0, ancho, alto);
             g.setComposite(AlphaComposite.SrcOver);
         }

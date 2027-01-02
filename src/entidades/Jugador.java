@@ -24,12 +24,6 @@ public class Jugador extends Entidad {
     private int experiencia = 0;
     private int expParaSiguienteNivel = 50;
 
-    // Entrada táctil (sobrescribe/complementa al teclado)
-    private double movTactilX = 0, movTactilY = 0;
-    private boolean ataqueTactilMantenido = false;
-    private boolean dashTactilAhora = false;
-    private boolean giratorioTactilAhora = false;
-
     // Combate
     private int tickAtaque = 0;
     private final int COOLDOWN_ATAQUE = 20; // frames a 60 FPS = ~0.33s
@@ -38,6 +32,11 @@ public class Jugador extends Entidad {
     private boolean ataqueCargado = false;
     private int tickCarga = 0;
     private final int TICKS_CARGA_MAX = 60; // 1 segundo para cargar ataque
+    // Momento (valor de tickAtaque) en el que el golpe aplica daño y ventana de animación.
+    // Antes estaba fijo a COOLDOWN_ATAQUE-5, lo que hacía que con cooldown reducido
+    // (mejora de tienda o power-up de ataque rápido) el ataque nunca golpease.
+    private int tickImpactoAtaque = -1;
+    private int tickAnimAtaque = 0;
 
     // Ataque giratorio (tecla X)
     private int tickAtaqueGiratorio = 0;
@@ -59,6 +58,9 @@ public class Jugador extends Entidad {
     // Invencibilidad tras recibir daño
     private int tickInvencibilidad = 0;
     private final int DURACION_INVENCIBILIDAD = 60; // 1 segundo a 60 FPS
+    // Flash blanco al recibir daño (duración en frames)
+    private int tickFlashDanio = 0;
+    private final int DURACION_FLASH_DANIO = 6;
 
     // Dash
     private int tickDash = 0;
@@ -149,21 +151,9 @@ public class Jugador extends Entidad {
             moviendose = true;
         }
 
-        // Movimiento táctil (botones en pantalla)
-        if (movTactilX != 0 || movTactilY != 0) {
-            dx += movTactilX * velEfectiva;
-            dy += movTactilY * velEfectiva;
-            if (movTactilY < 0) direccion = 3;
-            if (movTactilY > 0) direccion = 0;
-            if (movTactilX < 0) direccion = 1;
-            if (movTactilX > 0) direccion = 2;
-            moviendose = true;
-        }
-
-        // Dash con Shift (si está disponible y no en cooldown) o botón táctil DASH
+        // Dash con Shift (si está disponible y no en cooldown)
         boolean dashTeclado = teclado.shiftPresionado && tickDash == 0 && (dx != 0 || dy != 0);
-        boolean dashTactil = dashTactilAhora && tickDash == 0 && (dx != 0 || dy != 0);
-        if (dashTeclado || dashTactil) {
+        if (dashTeclado) {
             dashActivo = true;
             squash = 1f;
             squashDir = 1;
@@ -200,15 +190,19 @@ public class Jugador extends Entidad {
             if (tickAtaque == 0) {
                 ataqueCargado = false; // Resetar ataque cargado al terminar
             }
-            if (tickAtaque == COOLDOWN_ATAQUE - 5) {
+            if (tickAtaque > 0 && tickAtaque == tickImpactoAtaque) {
                 // Frame de impacto - hacer daño y generar partículas
                 ejecutarAtaque();
                 generarParticulasAtaque();
+                tickAnimAtaque = 5; // Frames visibles del sprite de ataque
             }
+        }
+        if (tickAnimAtaque > 0) {
+            tickAnimAtaque--;
         }
 
         // Iniciar ataque con J o Z (mantener presionado para cargar) o botón táctil ATACAR
-        boolean ataqueMantenido = teclado.ataque || ataqueTactilMantenido;
+        boolean ataqueMantenido = teclado.ataque;
         if (ataqueMantenido && tickAtaque == 0) {
             ataqueCargado = false;
             tickCarga++;
@@ -224,7 +218,7 @@ public class Jugador extends Entidad {
         }
 
         // Ataque giratorio con X (área circular, daño a todos los alrededores) o botón táctil GIRATORIO
-        if ((teclado.ataqueGiratorioPresionado || giratorioTactilAhora) && tickAtaque == 0 && tickAtaqueGiratorio == 0) {
+        if (teclado.ataqueGiratorioPresionado && tickAtaque == 0 && tickAtaqueGiratorio == 0) {
             iniciarAtaqueGiratorio();
         }
 
@@ -236,6 +230,10 @@ public class Jugador extends Entidad {
         // --- Invencibilidad ---
         if (tickInvencibilidad > 0) {
             tickInvencibilidad--;
+        }
+        // --- Flash de daño ---
+        if (tickFlashDanio > 0) {
+            tickFlashDanio--;
         }
 
         // --- Cooldown de dash ---
@@ -275,11 +273,6 @@ public class Jugador extends Entidad {
 
         actualizarSprite();
 
-        // Limpiar flags táctiles edge (siguiente frame vuelven a false)
-        dashTactilAhora = false;
-        giratorioTactilAhora = false;
-        movTactilX = 0;
-        movTactilY = 0;
     }
 
     private void iniciarAtaque(boolean cargado) {
@@ -293,6 +286,7 @@ public class Jugador extends Entidad {
             cooldownEfectivo = Math.max(5, COOLDOWN_ATAQUE - cooldownReduccion);
         }
         tickAtaque = cooldownEfectivo;
+        tickImpactoAtaque = Math.max(1, cooldownEfectivo - 5);
         tickCarga = 0;
         // Generar partículas al iniciar ataque usando el pool
         int particulas = cargado ? 12 : 6;
@@ -327,6 +321,8 @@ public class Jugador extends Entidad {
     private void iniciarAtaqueGiratorio() {
         tickAtaqueGiratorio = COOLDOWN_ATAQUE_GIRATORIO;
         tickAtaque = COOLDOWN_ATAQUE; // Usar cooldown normal para animación visual
+        tickImpactoAtaque = -1; // Evitar que el ataque normal se dispare durante el cooldown del giro
+        tickAnimAtaque = 5;
 
         // Generar partículas de ataque giratorio (círculo completo)
         int particulas = 20;
@@ -496,8 +492,8 @@ public class Jugador extends Entidad {
     }
 
     private void actualizarSprite() {
-        // Usar sprite de ataque cuando está en el frame de impacto
-        if (tickAtaque > 0 && tickAtaque <= COOLDOWN_ATAQUE - 5 && tickAtaque > COOLDOWN_ATAQUE - 10) {
+        // Usar sprite de ataque durante la ventana de animación del golpe
+        if (tickAnimAtaque > 0) {
             // Seleccionar sprite de ataque según la dirección (0=abajo, 1=izquierda, 2=derecha, 3=arriba)
             switch (direccionAtaque) {
                 case 0: this.sprite = Sprite.jugadorAtacandoAbajo; break;
@@ -525,6 +521,7 @@ public class Jugador extends Entidad {
 
         vida -= dañoFinal;
         if (vida < 0) vida = 0;
+        tickFlashDanio = DURACION_FLASH_DANIO; // Flash blanco al recibir daño
         NumerosDanio.agregarJugador(x + ancho / 2.0, y - 2, dañoFinal);
         OndasImpacto.agregar(x + ancho / 2.0, y + alto / 2.0, 8, 42, 16, 0xFFFF5566, 2);
         if (emisorParticulas != null) {
@@ -634,7 +631,7 @@ public class Jugador extends Entidad {
     public boolean estaMoviendose() { return moviendose; }
     public int getDireccion() { return direccion; }
     public int getDireccionAtaque() { return direccionAtaque; }
-    public boolean estaAtacando() { return tickAtaque > 0 && tickAtaque <= COOLDOWN_ATAQUE - 5 && tickAtaque > COOLDOWN_ATAQUE - 10; }
+    public boolean estaAtacando() { return tickAnimAtaque > 0; }
     public int getTickAtaque() { return tickAtaque; }
     public int getTickInvencibilidad() { return tickInvencibilidad; }
     public boolean estaInvencible() { return tickInvencibilidad > 0; }
@@ -667,20 +664,9 @@ public class Jugador extends Entidad {
     }
 
     public void addExperiencia(int cantidad) {
-        if (cantidad > 0) {
-            ProgresionSistema.sumarXP(cantidad);
-        }
-        experiencia += cantidad;
-        while (experiencia >= expParaSiguienteNivel) {
-            experiencia -= expParaSiguienteNivel;
-            nivel++;
-            expParaSiguienteNivel = (int) (expParaSiguienteNivel * 1.5);
-            vidaMaxima += 10;
-            vida = vidaMaxima;
-            ataque += 2;
-            System.out.println("¡SUBISTE DE NIVEL! Nivel: " + nivel);
-            Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
-        }
+        // Delegar a ganarExperiencia() para mantener una única lógica de subida de nivel
+        // (subirNivel() aplica vidaMaxima +20, ataque +3, velocidad +0.1, partículas y mensaje detallado).
+        ganarExperiencia(cantidad);
     }
 
     // --- Mejoras de tienda ---
@@ -829,6 +815,12 @@ public class Jugador extends Entidad {
             }
         }
 
+        // Flash blanco al recibir daño (overlay sobre el sprite)
+        if (tickFlashDanio > 0) {
+            float alpha = 0.5f * (tickFlashDanio / (float) DURACION_FLASH_DANIO);
+            pantalla.dibujarRectangulo((int)x, (int)y, ancho, alto, 0xFFFFFFFF | ((int)(alpha * 255) << 24));
+        }
+
         // Bobbing suave basado en TIEMPO REAL (no frames discretos)
         int offsetY = 0;
         if (moviendose && tickAtaque == 0) {
@@ -853,6 +845,15 @@ public class Jugador extends Entidad {
             if (Math.sin(tiempo * 0.4) > 0) {
                 return; // Saltar dibujo para efecto de parpadeo
             }
+        }
+
+        // Flash blanco al recibir daño (overlay sobre el sprite, espacio de mundo)
+        if (tickFlashDanio > 0) {
+            float alpha = 0.5f * (tickFlashDanio / (float) DURACION_FLASH_DANIO);
+            int colorFlash = 0xFF000000 | ((int)(alpha * 255) << 24) | 0xFFFFFF;
+            rs.ui.add(new RenderState.UISnapshot.Builder()
+                .rect((int)x, (int)y, ancho, alto, colorFlash, colorFlash)
+                .build());
         }
 
         // Bobbing suave basado en TIEMPO REAL
@@ -881,10 +882,16 @@ public class Jugador extends Entidad {
             }
         }
 
-        // Sprite a usar (ataque o normal)
+        // Sprite a usar (ataque direccional o normal)
         Sprite spriteAUsar = sprite;
-        if (tickAtaque > 0 && tickAtaque <= COOLDOWN_ATAQUE - 5 && tickAtaque > COOLDOWN_ATAQUE - 10) {
-            spriteAUsar = Sprite.jugadorAtacando;
+        if (tickAnimAtaque > 0) {
+            switch (direccionAtaque) {
+                case 0: spriteAUsar = Sprite.jugadorAtacandoAbajo; break;
+                case 1: spriteAUsar = Sprite.jugadorAtacandoIzquierda; break;
+                case 2: spriteAUsar = Sprite.jugadorAtacandoDerecha; break;
+                case 3: spriteAUsar = Sprite.jugadorAtacandoArriba; break;
+                default: spriteAUsar = Sprite.jugadorAtacandoDerecha; break;
+            }
         }
 
         // --- Ataque giratorio: círculo visual alrededor del jugador ---
@@ -936,27 +943,4 @@ public class Jugador extends Entidad {
         }
     }
 
-    // ============ SETTERS PARA CONTROL TÁCTIL ============
-    // Llamados desde EstadoJugando cada frame basado en ControlesTactiles
-
-    /** Establece dirección de movimiento táctil (-1, 0 o 1 para cada eje). */
-    public void setMovimientoTactil(double dx, double dy) {
-        this.movTactilX = dx;
-        this.movTactilY = dy;
-    }
-
-    /** Establece si el botón de ataque táctil está mantenido (para carga). */
-    public void setAtaqueTactil(boolean mantenido) {
-        this.ataqueTactilMantenido = mantenido;
-    }
-
-    /** Marca que el botón de dash táctil se presionó este frame (edge). */
-    public void setDashTactil(boolean ahora) {
-        this.dashTactilAhora = ahora;
-    }
-
-    /** Marca que el botón de ataque giratorio táctil se presionó este frame (edge). */
-    public void setGiratorioTactil(boolean ahora) {
-        this.giratorioTactilAhora = ahora;
-    }
 }

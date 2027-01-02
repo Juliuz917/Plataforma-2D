@@ -27,6 +27,8 @@ public class EstadoJugando extends EstadoJuego {
     private int vidaPrevia = 100;
     private int ticksJugados = 0;
     private int tickAnimHud = 0;
+    private int tickAnuncioOleada = 0; // Frames que se muestra el anuncio de nueva oleada
+    private int oleadaPrevia = 1; // Para detectar cambio de oleada y mostrar anuncio
     private FuenteBitmap fuente;
     private EmisorParticulas emisorParticulas; // Sistema de partículas con pool
     // Cámara con suavizado (lerp)
@@ -49,9 +51,12 @@ public class EstadoJugando extends EstadoJuego {
         jugador.setX(nivel.getAncho() * Nivel.LADO_TILE / 2.0);
         jugador.setY(nivel.getAlto() * Nivel.LADO_TILE / 2.0);
         vidaPrevia = jugador.getVida();
+        oleadaPrevia = nivel.getOleadaActual();
         
         // Aplicar talentos permanentes al jugador
         ProgresionSistema.aplicarTalentosAJugador(jugador);
+        // Anuncio inicial de oleada
+        tickAnuncioOleada = 120; // 2 segundos
         
         // Inicializar cámara centrada en jugador
         camXSuave = jugador.getX() - obtenerAnchoPantalla() / 2.0;
@@ -159,8 +164,21 @@ public class EstadoJugando extends EstadoJuego {
         }
         vidaPrevia = jugador.getVida();
 
+        // Detectar cambio de oleada para anuncio visual (game feel: aviso de nueva oleada)
+        int oleadaActual = nivel.getOleadaActual();
+        if (oleadaActual != oleadaPrevia) {
+            tickAnuncioOleada = 180; // 3 segundos de anuncio
+            Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
+        }
+        oleadaPrevia = oleadaActual;
+
+        // Decrementar temporizador de anuncio de oleada
+        if (tickAnuncioOleada > 0) {
+            tickAnuncioOleada--;
+        }
+
         // Actualizar progresión: oleada máxima
-        ProgresionSistema.actualizarOleadaMaxima(nivel.getOleadaActual());
+        ProgresionSistema.actualizarOleadaMaxima(oleadaActual);
 
         // Verificar si se completó la misión
         if (ProgresionSistema.misionEstaCompletada()) {
@@ -319,6 +337,15 @@ public class EstadoJugando extends EstadoJuego {
                 EstiloUI.textoCentrado(rs, "¡JEFE DETECTADO!", centroX, 108, colorJefe, 2);
                 break;
             }
+        }
+
+        // Anuncio de nueva oleada (deslizamiento con ease-out, game feel)
+        if (tickAnuncioOleada > 0) {
+            float progresoAnuncio = 1f - (tickAnuncioOleada / 180f);
+            float slideY = EstiloUI.deslizEntrada(tickAnuncioOleada, 20, 60);
+            int colorOleada = EstiloUI.mezclar(0xFFFFAA55, 0xFFFFFFFF, pulso);
+            EstiloUI.textoCentrado(rs, "OLEADA " + nivel.getOleadaActual(), centroX, 130 + (int)slideY, colorOleada, 2);
+            EstiloUI.textoCentradoSinSombra(rs, "¡SALVA LA OLEADA!", centroX, 150 + (int)slideY, EstiloUI.TEXTO_SUAVE, 1);
         }
     }
 }

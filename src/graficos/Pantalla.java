@@ -327,6 +327,28 @@ public class Pantalla {
         }
     }
     
+    // Dibujar una BufferedImage arbitraria con alpha adicional (para animaciones de enemigos, etc.)
+    public void dibujarImagenConAlpha(int x, int y, BufferedImage img, int w, int h, float alphaExtra, boolean fijo) {
+        int xp = x;
+        int yp = y;
+        if (!fijo) {
+            xp -= compensacionX + (int)shakeOffsetX;
+            yp -= compensacionY + (int)shakeOffsetY;
+        }
+
+        if (xp + w < 0 || xp >= ancho || yp + h < 0 || yp >= alto) {
+            return;
+        }
+
+        Graphics2D g = obtenerG2D();
+        if (img != null) {
+            AlphaComposite composite = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alphaExtra);
+            g.setComposite(composite);
+            g.drawImage(img, xp, yp, w, h, null);
+            g.setComposite(AlphaComposite.SrcOver);
+        }
+    }
+
     // ==================== CACHÉ DE TILES OPTIMIZADO (drawImage directo) ====================
     
     // Dibujar tile usando caché: genera BufferedImage una vez, luego drawImage directo

@@ -127,7 +127,7 @@ public class Nivel {
         spriteArbusto = Sprite.arbusto;
         spriteArbustoVariantes = Sprite.arbustoVariantes;
         spriteMuro = Sprite.muro;
-        spriteLava = Sprite.agua;
+        spriteLava = Sprite.lavaTile != null ? Sprite.lavaTile : Sprite.agua;
     }
 
     /**
@@ -867,10 +867,13 @@ public class Nivel {
             case TILE_ARBOL: return spriteArbol;
             case TILE_MURO: return spriteMuro;
             case TILE_LAVA: return spriteLava;
-            case TILE_LAVA_DAÑO: return spriteLava;
+            case TILE_LAVA_DAÑO: return Sprite.lavaTile != null ? Sprite.lavaTile : spriteLava;
             case TILE_ARENA: return Sprite.arena;
             case TILE_HIELO: return Sprite.hieloTile;
             case TILE_BOSQUE: return Sprite.bosqueSuelo;
+            case TILE_PANTANO: return Sprite.pantanoSuelo != null ? Sprite.pantanoSuelo : obtenerSpriteCesped(tx, ty);
+            case TILE_CRISTAL: return Sprite.cristalSuelo != null ? Sprite.cristalSuelo : obtenerSpriteCesped(tx, ty);
+            case TILE_NIEBLA: return Sprite.nieblaSuelo != null ? Sprite.nieblaSuelo : obtenerSpriteCesped(tx, ty);
             case TILE_ARBUSTO: return spriteArbusto;
             default: return obtenerSpriteCesped(tx, ty);
         }

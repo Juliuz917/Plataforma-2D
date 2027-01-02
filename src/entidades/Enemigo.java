@@ -82,6 +82,9 @@ public class Enemigo extends Entidad {
     private double knockbackX = 0, knockbackY = 0; // Retroceso al recibir golpe
     private int tickKnockback = 0; // Cuántos frames dura el knockback
     private int tickCooldownDisparo = 0; // Cooldown de disparo para arqueros
+    // Flash blanco al recibir daño
+    private int tickFlashDanio = 0;
+    private final int DURACION_FLASH_DANIO = 6;
 
     public Enemigo(double x, double y, Sprite sprite, TipoEnemigo tipo, Jugador objetivo, Nivel nivelRef) {
         super(x, y, sprite);
@@ -138,6 +141,7 @@ public class Enemigo extends Entidad {
         tickIA++;
         tickAtaque++;
         tickCuracion++;
+        if (tickFlashDanio > 0) tickFlashDanio--;
 
         // --- Jefe: transiciones de fase ---
         if (esJefe) {
@@ -462,6 +466,8 @@ public class Enemigo extends Entidad {
         knockbackY = dirY * fuerzaKnockback;
         tickKnockback = 10; // Duración del knockback en frames
 
+        tickFlashDanio = DURACION_FLASH_DANIO; // Flash blanco al recibir daño
+
         if (vida <= 0) {
             eliminado = true;
             // Onda de muerte (grande y dorada para jefes) + sacudida fuerte
@@ -604,6 +610,12 @@ public class Enemigo extends Entidad {
         float sombraAlpha = esJefe ? 0.45f : 0.35f;
         pantalla.dibujarSombra((int) x, (int) y, ancho, alto, 0x000000, sombraAlpha);
 
+        // Flash blanco al recibir daño
+        if (tickFlashDanio > 0) {
+            float alpha = 0.5f * (tickFlashDanio / (float) DURACION_FLASH_DANIO);
+            pantalla.dibujarRectangulo((int)x, (int)y, ancho, alto, 0xFF000000 | ((int)(alpha * 255) << 24) | 0xFFFFFF);
+        }
+
         // Bobbing suave basado en TIEMPO REAL cuando se mueve
         int offsetY = 0;
         if (moviendose) {
@@ -616,8 +628,13 @@ public class Enemigo extends Entidad {
 
         double yOriginal = y;
         y += offsetY;
-        // Usar dibujarSpriteConAlpha para aprovechar el alpha del sprite
-        pantalla.dibujarSpriteConAlpha((int) x, (int) y, sprite, 1.0f, false);
+        // Usar frame de animación si existe, si no el sprite estático
+        BufferedImage imgActual = obtenerImagenActual();
+        if (imgActual != null) {
+            pantalla.dibujarImagenConAlpha((int) x, (int) y, imgActual, ancho, alto, 1.0f, false);
+        } else {
+            pantalla.dibujarSpriteConAlpha((int) x, (int) y, sprite, 1.0f, false);
+        }
         y = yOriginal;
 
         // Barra de vida sobre la cabeza (siempre visible para jefe, solo si recibió daño para otros)
@@ -661,6 +678,15 @@ public class Enemigo extends Entidad {
             (int)x, (int)y, ancho, alto, 0x000000, sombraAlpha
         ));
 
+        // Flash blanco al recibir daño (espacio de mundo)
+        if (tickFlashDanio > 0) {
+            float alpha = 0.5f * (tickFlashDanio / (float) DURACION_FLASH_DANIO);
+            int colorFlash = 0xFF000000 | ((int)(alpha * 255) << 24) | 0xFFFFFF;
+            rs.ui.add(new RenderState.UISnapshot.Builder()
+                .rect((int)x, (int)y + (moviendose ? (int)(Math.sin(pantalla.getTiempoAnimacion() * (esJefe ? 0.5 : 0.9) + (x + y) * 0.01) * (esJefe ? 1.0 : 1.5)) : 0), ancho, alto, colorFlash, colorFlash)
+                .build());
+        }
+
         // 2. Bobbing suave basado en TIEMPO REAL cuando se mueve
         int offsetY = 0;
         if (moviendose) {
@@ -670,14 +696,12 @@ public class Enemigo extends Entidad {
             offsetY = (int) (Math.sin(tiempo * frecuencia + fase) * (esJefe ? 1.0 : 1.5));
         }
 
-        // 3. Sprite del enemigo
-        if (sprite != null) {
-            BufferedImage img = sprite.getImagen();
-            if (img != null) {
-                rs.entidades.add(new RenderState.EntitySnapshot(
-                    (int)x, (int)y + offsetY, ancho, alto, img, 1.0f, false
-                ));
-            }
+        // 3. Sprite del enemigo (frame de animación si existe, si no el sprite estático)
+        BufferedImage img = obtenerImagenActual();
+        if (img != null) {
+            rs.entidades.add(new RenderState.EntitySnapshot(
+                (int)x, (int)y + offsetY, ancho, alto, img, 1.0f, false
+            ));
         }
 
         // 4. Barra de vida (siempara para jefe, solo si recibió daño para otros)
