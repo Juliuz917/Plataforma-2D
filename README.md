@@ -8,6 +8,42 @@
 
 ---
 
+## 🚀 **EJECUCIÓN RÁPIDA (Windows)**
+
+### Opción 1: Doble clic (Recomendado)
+```bash
+# En la carpeta del proyecto, doble clic en:
+Jugar.bat
+```
+
+### Opción 2: Compilar y ejecutar manualmente
+```bash
+# 1. Compilar
+Compilar.bat
+
+# 2. Ejecutar
+Jugar.bat
+```
+
+### Opción 3: Línea de comandos (PowerShell)
+```powershell
+Set-Location 'F:\Dev\Juego\Juego-main'
+& 'C:\Program Files\Common Files\Oracle\Java\javapath\java.exe' -Xmx1g -cp 'C:\Users\Julian\AppData\Local\Temp\opencode\plataforma2d-juice-verify' Juego.Juego
+```
+
+---
+
+## ⚙️ **REQUISITOS**
+- **Java 17+** (testeado en Java 21)
+- Windows / Linux / macOS
+- 1GB RAM recomendado
+
+---
+
+## 🎮 **Gameplay Core**
+
+---
+
 ## 🎮 **Gameplay Core**
 
 | Mecánica | Descripción |
