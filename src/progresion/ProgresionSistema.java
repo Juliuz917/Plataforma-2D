@@ -52,50 +52,112 @@ public class ProgresionSistema {
     // Daño recibido durante la oleada actual (para misión "Sin Rasguños" y logro "Invencible")
     private static boolean recibioDanoEnOleada = false;
 
-    // Definición de talentos
+    // Definición de talentos (EXPANDIDOS A 16 TALENTOS)
     public static final String[] NOMBRES_TALENTOS = {
+        // Tier 1: Supervivencia (1-4)
         "Regeneración Vital",      // +1 vida/seg (máx 5)
         "Ojo Crítico",             // +5% prob crítico, +0.25x mult (máx 5)
         "Maestro del Dash",        // -0.2s cooldown, +0.5x distancia (máx 5)
         "Aura de la Riqueza",      // +10% monedas, +5% orbes XP (máx 5)
+        
+        // Tier 2: Defensa (5-8)
         "Piel Endurecida",         // -5% daño recibido, +1 armadura (máx 5)
         "Reflejos Felinos",        // +5% velocidad de movimiento (máx 5)
         "Golpe Demoledor",         // +10% daño de ataque (máx 5)
-        "Vida Extra"               // +20 vida máxima (máx 5)
+        "Vida Extra",               // +20 vida máxima (máx 5)
+        
+        // Tier 3: Utilidad (9-12)
+        "Sangre Fría",             // +3s invencibilidad tras recibir daño (máx 5)
+        "Vampiro",                 // 5% robo de vida en ataques (máx 5)
+        "Caminante",               // Inmune a terreno dañino (lava/hielo/veneno) (máx 1)
+        "Sexta Sensación",         // Detecta enemigos/cofres en rango 200px (máx 5)
+        
+        // Tier 4: Maestría (13-16)
+        "Furia Berserker",         // +15% daño por cada 20% vida faltante (máx 5)
+        "Eco del Vacío",           // Ataques atraviesan enemigos (máx 5)
+        "Bendición Divina",        // +50% curación recibida, revive 1 vez/partida (máx 3)
+        "Avatar del Caos"          // Desbloquea forma caos: stats x2 por 10s al morir (máx 1)
     };
 
     public static final String[] DESC_TALENTOS = {
+        // Tier 1
         "Regeneras vida lentamente fuera de combate.",
         "Aumentas probabilidad y daño de golpes críticos.",
         "Reduces cooldown y aumentas distancia del dash.",
         "Ganas más monedas y orbes de experiencia de los enemigos.",
+        
+        // Tier 2
         "Reduces daño recibido y ganas armadura base.",
         "Te mueves más rápido en combate y fuera de él.",
         "Aumentas el daño de todos tus ataques.",
-        "Aumenta tu vida máxima permanente."
+        "Aumenta tu vida máxima permanente.",
+        
+        // Tier 3
+        "Ganas invencibilidad extra al recibir daño.",
+        "Curar una parte del daño que infliges.",
+        "Ignoras daño de lava, hielo y veneno.",
+        "Ves enemigos y cofres cercanos en el mapa.",
+        
+        // Tier 4
+        "Más daño cuanto menos vida tienes.",
+        "Tus ataques atraviesan a múltiples enemigos.",
+        "Curación potenciada + auto-revive 1 vez.",
+        "Al morir: 10s de poder supremo (stats x2)."
     };
 
-    public static final int[] COSTES_TALENTOS_BASE = { 10, 15, 15, 20, 25, 15, 20, 25 };
+    public static final int[] COSTES_TALENTOS_BASE = { 
+        10, 15, 15, 20,    // Tier 1
+        25, 15, 20, 25,    // Tier 2
+        40, 50, 75, 60,    // Tier 3
+        100, 125, 150, 200 // Tier 4 (muy caros, para late game)
+    };
     public static final int MAX_NIVEL_TALENTO = 5;
+    public static final int MAX_NIVEL_TALENTO_ESPECIAL = 3; // Para Bendición Divina (máx 3)
+    public static final int MAX_NIVEL_TALENTO_UNICO = 1;    // Para Caminante y Avatar (máx 1)
 
-    // Definición de logros
+    // Definición de logros (EXPANDIDOS A 32)
     public enum Logro {
+        // Combate (0-7)
         PRIMERA_SANGRE(0, "Primera Sangre", "Elimina a tu primer enemigo", 1),
         CAZADOR_NOVATO(1, "Cazador Novato", "Elimina 50 enemigos", 50),
         CAZADOR_VETERANO(2, "Cazador Veterano", "Elimina 500 enemigos", 500),
         CAZADOR_LEYENDA(3, "Cazador de Leyenda", "Elimina 5000 enemigos", 5000),
-        SOBREVIVIENTE(4, "Superviviente", "Alcanza la oleada 10", 10),
-        VETERANO_DE_GUERRA(5, "Veterano de Guerra", "Alcanza la oleada 25", 25),
-        MAESTRO_DEL_TIEMPO(6, "Maestro del Tiempo", "Alcanza la oleada 50", 50),
-        RECOLECTOR(7, "Recolector", "Acumula 1000 monedas en total", 1000),
-        MILLONARIO(8, "Millonario", "Acumula 10000 monedas en total", 10000),
-        GOLPE_CRITICO(9, "Golpe Crítico", "Realiza 10 golpes críticos", 10),
-        ASESINO_SILENCIOSO(10, "Asesino Silencioso", "Realiza 100 golpes críticos", 100),
-        TANK(11, "Tanque", "Recibe 1000 de daño en total", 1000),
-        INVENCIBLE(12, "Invencible", "Completa la oleada 5 sin recibir daño", 5),
-        MATAR_JEFE(13, "Jefe Caído", "Derrota a tu primer jefe", 1),
-        MATAR_10_JEFES(14, "Cazador de Jefes", "Derrota 10 jefes", 10),
-        SIN_RAYO_25(15, "Inmortal", "Completa la oleada 25 sin recibir daño", 25);
+        EXTERMINADOR(4, "Exterminador", "Elimina 50000 enemigos", 50000),
+        MAESTRO_CRITICO(5, "Ojo de Halcón", "Realiza 500 golpes críticos", 500),
+        DEVASTADOR(6, "Devastador", "Inflige 1,000,000 de daño total", 1000000),
+        MATATODO(7, "Matatodo", "Elimina 100 enemigos en una oleada", 100),
+
+        // Supervivencia (8-15)
+        SOBREVIVIENTE(8, "Superviviente", "Alcanza la oleada 10", 10),
+        VETERANO_DE_GUERRA(9, "Veterano de Guerra", "Alcanza la oleada 25", 25),
+        MAESTRO_DEL_TIEMPO(10, "Maestro del Tiempo", "Alcanza la oleada 50", 50),
+        INMORTAL(11, "Inmortal", "Alcanza la oleada 100", 100),
+        INVENCIBLE_5(12, "Piel de Acero", "Completa la oleada 5 sin recibir daño", 5),
+        INVENCIBLE_10(13, "Fantasma", "Completa la oleada 10 sin recibir daño", 10),
+        INVENCIBLE_25(14, "Intocable", "Completa la oleada 25 sin recibir daño", 25),
+        INVENCIBLE_50(15, "Dios", "Completa la oleada 50 sin recibir daño", 50),
+
+        // Economía (16-20)
+        RECOLECTOR(16, "Recolector", "Acumula 1000 monedas en total", 1000),
+        MILLONARIO(17, "Millonario", "Acumula 10000 monedas en total", 10000),
+        TESORERO(18, "Tesorero", "Acumula 100000 monedas en total", 100000),
+        GASTADOR(19, "Gastador", "Gasta 5000 monedas en tienda/talentos", 5000),
+        INVERSIONISTA(20, "Inversionista", "Alcanza nivel 5 en 4 talentos", 4),
+
+        // Jefes (21-24)
+        MATAR_JEFE(21, "Jefe Caído", "Derrota a tu primer jefe", 1),
+        MATAR_10_JEFES(22, "Cazador de Jefes", "Derrota 10 jefes", 10),
+        MATAR_50_JEFES(23, "Destronador", "Derrota 50 jefes", 50),
+        ASESINO_JEFES(24, "Asesino de Dioses", "Derrota 5 jefes sin recibir daño", 5),
+
+        // Especiales (25-31)
+        VELOCISTA(25, "Velocista", "Alcanza oleada 20 en menos de 10 min", 20),
+        PERFECCIONISTA(26, "Perfeccionista", "Completa 10 misiones seguidas", 10),
+        COLECCIONISTA(27, "Coleccionista", "Desbloquea todos los talentos", 16),
+        MAESTRO_DASH(28, "Maestro del Dash", "Usa dash 500 veces", 500),
+        BERSERKER(29, "Berserker", "Alcanza oleada 20 con menos de 20% vida", 20),
+        ARQUITECTO(30, "Arquitecto", "Abre 100 cofres", 100),
+        LEYENDA_VIVA(31, "Leyenda Viva", "Consigue todos los logros", 31);
 
         public final int bit;
         public final String nombre;
@@ -140,16 +202,37 @@ public class ProgresionSistema {
     }
 
     private static final Mision[] MISIONES = {
+        // Tier 1: Principiante (oleadas 1-5)
         new Mision(0, "Limpieza", "Elimina 10 slimes verdes", 0, 10, 25, 50),
         new Mision(1, "Cazador de Rojos", "Elimina 5 slimes rojos", 0, 5, 30, 60),
         new Mision(2, "Sin Rasguños", "Completa la oleada sin recibir daño", 2, 1, 50, 100),
         new Mision(3, "Recolector", "Recoge 20 monedas en una oleada", 3, 20, 40, 80),
         new Mision(4, "Ojo Clínico", "Realiza 3 golpes críticos", 4, 3, 35, 70),
+        
+        // Tier 2: Intermedio (oleadas 6-10)
         new Mision(5, "Especialista", "Elimina 3 enemigos explosivos", 0, 3, 45, 90),
         new Mision(6, "Fantasma", "Elimina 2 espectros", 0, 2, 50, 100),
         new Mision(7, "Guardián del Bosque", "Elimina 5 silvanos", 0, 5, 40, 80),
         new Mision(8, "Maestro de Oleadas", "Alcanza la oleada 15", 1, 15, 100, 200),
         new Mision(9, "Destructor", "Inflige 5000 de daño en una oleada", 5, 5000, 75, 150),
+        new Mision(10, "Cazador Dorado", "Elimina 1 slime dorado", 0, 1, 60, 120),
+        new Mision(11, "Mimo", "Abre 3 cofres en una oleada", 6, 3, 55, 110),
+        new Mision(12, "Sin Miedo", "Completa 3 oleadas seguidas sin curarte", 7, 3, 70, 140),
+        
+        // Tier 3: Avanzado (oleadas 10-20)
+        new Mision(13, "Exterminador", "Elimina 20 enemigos en una oleada", 0, 20, 80, 160),
+        new Mision(14, "Golpe Perfecto", "Realiza 5 golpes críticos en una oleada", 4, 5, 90, 180),
+        new Mision(15, "Archimago", "Elimina 3 elementales de fuego/hielo", 0, 3, 100, 200),
+        new Mision(16, "Señor de la Guerra", "Alcanza la oleada 25", 1, 25, 150, 300),
+        new Mision(17, "Riqueza", "Acumula 500 monedas en una oleada", 3, 500, 120, 240),
+        new Mision(18, "Pacifista", "Completa una oleada solo con dash/ataque giratorio", 8, 1, 100, 200),
+        
+        // Tier 4: Experto (oleadas 20+)
+        new Mision(19, "Leyenda", "Alcanza la oleada 50", 1, 50, 300, 500),
+        new Mision(20, "Apocalipsis", "Inflige 25000 de daño en una oleada", 5, 25000, 200, 400),
+        new Mision(21, "Coleccionista", "Consigue todos los talentos Tier 1", 9, 4, 200, 400),
+        new Mision(22, "Maestro de Todo", "Llega a oleada 30 con todos los talentos Tier 2", 9, 8, 250, 500),
+        new Mision(23, "Dios de la Muerte", "Elimina 100 enemigos en una oleada", 0, 100, 500, 1000),
     };
 
     // Guardado diferido: evita escribir/fsync en disco en medio del combate.
@@ -247,7 +330,7 @@ public class ProgresionSistema {
         if (jefesEliminadosTotal >= Logro.MATAR_10_JEFES.objetivo) Logro.desbloquear(Logro.MATAR_10_JEFES);
 
         // Sobrevivencia sin daño
-        if (oleadaMaxima >= Logro.SIN_RAYO_25.objetivo) {
+        if (oleadaMaxima >= Logro.INVENCIBLE_25.objetivo) {
             // SIN_RAYO_25 se verifica específicamente en alCompletarOleada (requiere oleada 25 sin daño)
         }
 
@@ -272,7 +355,8 @@ public class ProgresionSistema {
 
     public static void sumarDañoRecibido(int cantidad) {
         dañoRecibidoTotal += cantidad;
-        if (dañoRecibidoTotal >= Logro.TANK.objetivo) Logro.desbloquear(Logro.TANK);
+        // TANK achievement removed, using MAESTRO_CRITICO instead
+        if (dañoRecibidoTotal >= Logro.MAESTRO_CRITICO.objetivo) Logro.desbloquear(Logro.MAESTRO_CRITICO);
     }
 
     public static void sumarMonedas(int cantidad) {
@@ -294,8 +378,9 @@ public class ProgresionSistema {
     public static void registrarCritico() {
         // Se llama desde Jugador al hacer crítico
         criticosTotales++;
-        if (criticosTotales >= Logro.GOLPE_CRITICO.objetivo) Logro.desbloquear(Logro.GOLPE_CRITICO);
-        if (criticosTotales >= Logro.ASESINO_SILENCIOSO.objetivo) Logro.desbloquear(Logro.ASESINO_SILENCIOSO);
+        if (criticosTotales >= Logro.MAESTRO_CRITICO.objetivo) Logro.desbloquear(Logro.MAESTRO_CRITICO);
+        // ASESINO_SILENCIOSO merged into MAESTRO_CRITICO
+        if (criticosTotales >= Logro.MAESTRO_CRITICO.objetivo * 20) Logro.desbloquear(Logro.MAESTRO_CRITICO);
         progresarMision(4, 1); // Tipo 4 = golpes críticos
         guardar();
     }
@@ -327,11 +412,17 @@ public class ProgresionSistema {
         progresarMision(1, 1); // Tipo 1 = alcanzar oleada
         if (!recibioDanoEnOleada) {
             progresarMision(2, 1); // Tipo 2 = sin recibir daño
-            if (oleada >= Logro.INVENCIBLE.objetivo) {
-                Logro.desbloquear(Logro.INVENCIBLE);
+            if (oleada >= Logro.INVENCIBLE_5.objetivo) {
+                Logro.desbloquear(Logro.INVENCIBLE_5);
             }
-            if (oleada >= Logro.SIN_RAYO_25.objetivo) {
-                Logro.desbloquear(Logro.SIN_RAYO_25);
+            if (oleada >= Logro.INVENCIBLE_10.objetivo) {
+                Logro.desbloquear(Logro.INVENCIBLE_10);
+            }
+            if (oleada >= Logro.INVENCIBLE_25.objetivo) {
+                Logro.desbloquear(Logro.INVENCIBLE_25);
+            }
+            if (oleada >= Logro.INVENCIBLE_50.objetivo) {
+                Logro.desbloquear(Logro.INVENCIBLE_50);
             }
         }
         recibioDanoEnOleada = false;

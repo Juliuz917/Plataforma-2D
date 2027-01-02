@@ -532,8 +532,8 @@ public class Enemigo extends Entidad {
     /**
      * Gestiona las fases del jefe: cambia comportamiento según % de vida restante.
      * Fase 1 (100%-60%): Movimiento normal, ataque por contacto, salto ocasional.
-     * Fase 2 (60%-30%): Más rápido, dispara proyectiles hacia el jugador, dash ocasional.
-     * Fase 3 (30%-0%): Muy rápido, dispara en 8 direcciones, invoca séquios frecuentes, aura roja.
+     * Fase 2 (60%-30%): Más rápido, dispara proyectiles, dash, invoca élites, aura naranja.
+     * Fase 3 (30%-0%): Muy rápido, disparo circular 8 dirs, invoca frecuente, aura roja, teletransporte.
      */
     private void actualizarFaseJefe() {
         int nuevaFase = faseActual;
@@ -544,35 +544,121 @@ public class Enemigo extends Entidad {
         }
 
         if (nuevaFase != faseActual) {
+            int faseAnterior = faseActual;
             faseActual = nuevaFase;
             enFaseTransicion = true;
-            tickTransicion = 60; // 1 segundo de transición visual
+            tickTransicion = 90; // 1.5 segundos de transición visual más dramática
             System.out.println("=== JEFE FASE " + faseActual + " ===");
+            
             // Onda expansiva masiva + sacudida fuerte al cambiar de fase
             double jcx = x + ancho / 2.0;
             double jcy = y + alto / 2.0;
             OndasImpacto.ondaJefe(jcx, jcy);
+            
             if (emisorParticulas != null) {
-                emisorParticulas.emitirOndaParticulas((float) jcx, (float) jcy, 30);
-                // Partículas de fuego adicionales para efecto de transición de fase
-                emisorParticulas.emitirFuego((float) jcx, (float) jcy, 25);
+                // Efectos específicos por fase
+                switch (faseActual) {
+                    case 2: // FASE 2: FURIA - Naranja/Fuego
+                        emisorParticulas.emitirOndaParticulas((float) jcx, (float) jcy, 40);
+                        emisorParticulas.emitirFuego((float) jcx, (float) jcy, 35);
+                        emisorParticulas.emitirMagia((float) jcx, (float) jcy, 20);
+                        // Anillo de fuego expansivo
+                        for (int i = 0; i < 16; i++) {
+                            double ang = (Math.PI * 2 * i) / 16;
+                            float vx = (float)(Math.cos(ang) * 8);
+                            float vy = (float)(Math.sin(ang) * 8);
+                            emisorParticulas.emitirFuego((float)jcx, (float)jcy, 1);
+                        }
+                        break;
+                    case 3: // FASE 3: IRA - Rojo/Sangre + Teletransporte
+                        emisorParticulas.emitirOndaParticulas((float) jcx, (float) jcy, 50);
+                        emisorParticulas.emitirFuego((float) jcx, (float) jcy, 40);
+                        emisorParticulas.emitirSangre((float) jcx, (float) jcy, 30);
+                        emisorParticulas.emitirMagia((float) jcx, (float) jcy, 25);
+                        // Explosión de runas
+                        for (int i = 0; i < 24; i++) {
+                            double ang = (Math.PI * 2 * i) / 24;
+                            float vx = (float)(Math.cos(ang) * 10);
+                            float vy = (float)(Math.sin(ang) * 10);
+                            emisorParticulas.emitirMagia((float)jcx, (float)jcy, 1);
+                        }
+                        break;
+                }
             }
+            
             Pantalla pantalla = Juego.getPantalla();
-            if (pantalla != null) pantalla.activarShake(20, 12f);
+            if (pantalla != null) {
+                pantalla.activarShake(faseActual == 3 ? 30 : 20, faseActual == 3 ? 15f : 12f);
+            }
             Juego.getAudio().reproducir(AudioManager.SFX_JEFE);
-            // Aumentar velocidad en fases posteriores
+            
+            // Aumentar stats en fases posteriores
             if (faseActual == 2) {
-                velocidadBase = tipo.velocidad * 1.4;
+                velocidadBase = tipo.velocidad * 1.5;
+                ataque = (int)(tipo.ataque * 1.3);
             } else if (faseActual == 3) {
-                velocidadBase = tipo.velocidad * 1.8;
+                velocidadBase = tipo.velocidad * 2.0;
+                ataque = (int)(tipo.ataque * 1.6);
+                // Regeneración de vida en fase 3
+                tickCuracion = -180; // Empezar a curarse pronto
             }
         }
 
-        // Manejar transición de fase (contador regresivo)
+        // Manejar transición de fase (contador regresivo con efectos visuales)
         if (enFaseTransicion) {
             tickTransicion--;
+            // Efectos durante la transición
+            if (tickTransicion % 10 == 0 && emisorParticulas != null) {
+                double jcx = x + ancho / 2.0;
+                double jcy = y + alto / 2.0;
+                emisorParticulas.emitirFuego((float)jcx, (float)jcy, 3);
+                emisorParticulas.emitirMagia((float)jcx, (float)jcy, 2);
+            }
             if (tickTransicion <= 0) {
                 enFaseTransicion = false;
+                // Flash final al terminar transición
+                if (emisorParticulas != null) {
+                    double jcx = x + ancho / 2.0;
+                    double jcy = y + alto / 2.0;
+                    emisorParticulas.emitirOndaParticulas((float)jcx, (float)jcy, 20);
+                }
+            }
+        }
+
+        // EFECTOS PASIVOS POR FASE (activos continuamente)
+        if (emisorParticulas != null) {
+            double jcx = x + ancho / 2.0;
+            double jcy = y + alto / 2.0;
+            
+            switch (faseActual) {
+                case 2: // FASE 2: Aura de fuego constante
+                    if (tickIA % 8 == 0) {
+                        emisorParticulas.emitirFuego((float)jcx, (float)jcy, 2);
+                        // Chispas naranjas alrededor
+                        double ang = Math.random() * Math.PI * 2;
+                        float vx = (float)(Math.cos(ang) * 3);
+                        float vy = (float)(Math.sin(ang) * 3);
+                        emisorParticulas.emitirMagia((float)jcx, (float)jcy, 1);
+                    }
+                    // Partículas de humo ocasionales
+                    if (tickIA % 30 == 0) {
+                        emisorParticulas.emitirHumo((float)jcx, (float)jcy, 3);
+                    }
+                    break;
+                case 3: // FASE 3: Aura de sangre + teletransporte visual
+                    if (tickIA % 5 == 0) {
+                        emisorParticulas.emitirSangre((float)jcx, (float)jcy, 2);
+                        // Runas flotantes
+                        double ang = Math.random() * Math.PI * 2;
+                        float vx = (float)(Math.cos(ang) * 4);
+                        float vy = (float)(Math.sin(ang) * 4);
+                        emisorParticulas.emitirMagia((float)jcx, (float)jcy, 1);
+                    }
+                    // Teletransporte visual cada 10 segundos
+                    if (tickIA % 600 == 0 && objetivo != null) {
+                        teletransportarCercaJugador();
+                    }
+                    break;
             }
         }
 
@@ -584,7 +670,9 @@ public class Enemigo extends Entidad {
         // Fase 2 y 3: jefe dispara proyectiles hacia el jugador
         if (faseActual >= 2) {
             tickDisparoFase2++;
-            if (tickDisparoFase2 >= 90) { // 1.5 segundos a 60 FPS
+            // Fase 2: cada 1.2s, Fase 3: cada 0.8s
+            int cooldownDisparo = (faseActual == 3) ? 50 : 75;
+            if (tickDisparoFase2 >= cooldownDisparo) {
                 tickDisparoFase2 = 0;
                 dispararProyectilJefe();
             }
@@ -594,32 +682,45 @@ public class Enemigo extends Entidad {
         if (faseActual == 2 && tickDashJefe > 0) {
             tickDashJefe--;
         }
-        if (faseActual == 2 && tickDashJefe == 0 && tickAtaque % 180 == 0 && tickKnockback == 0) {
+        if (faseActual == 2 && tickDashJefe == 0 && tickAtaque % 150 == 0 && tickKnockback == 0) {
             dashHaciaJugador();
-            tickDashJefe = 180; // 3 segundos de cooldown
+            tickDashJefe = 150; // 2.5 segundos de cooldown
         }
 
-        // Fase 3: disparo circular en 8 direcciones
+        // Fase 3: disparo circular en 8 direcciones + teletransporte
         if (faseActual == 3) {
             tickAtaqueCircular++;
-            if (tickAtaqueCircular >= 150) { // 2.5 segundos
+            if (tickAtaqueCircular >= 100) { // 1.67 segundos - más agresivo
                 tickAtaqueCircular = 0;
                 dispararProyectilCircular();
             }
 
-            // Fase 3: invoca séquios más frecuentes
+            // Fase 3: invoca élites más frecuentes (no solo slimes)
             tickInvocarSiguientes++;
-            if (tickInvocarSiguientes >= 200 && nivelRef != null && nivelRef.getEnemigos().size() < nivelRef.getEnemigosMaximosOleada()) { // ~3.3 segundos
+            if (tickInvocarSiguientes >= 150 && nivelRef != null && nivelRef.getEnemigos().size() < nivelRef.getEnemigosMaximosOleada()) {
                 tickInvocarSiguientes = 0;
-                invocarSecuaces();
-                // Efecto visual de invocación
+                invocarElites();
+                // Efecto visual de invocación élite
                 double icx = x + ancho / 2.0;
                 double icy = y + alto / 2.0;
                 if (emisorParticulas != null) {
-                    emisorParticulas.emitirOndaParticulas((float) icx, (float) icy, 15);
+                    emisorParticulas.emitirOndaParticulas((float) icx, (float) icy, 20);
+                    emisorParticulas.emitirMagia((float) icx, (float) icy, 15);
                 }
                 Pantalla pantalla = Juego.getPantalla();
-                if (pantalla != null) pantalla.activarShake(8, 5f);
+                if (pantalla != null) pantalla.activarShake(10, 6f);
+            }
+            
+            // Regeneración de vida en fase 3 (1 HP cada 3 segundos)
+            tickCuracion++;
+            if (tickCuracion >= 180) {
+                tickCuracion = 0;
+                vida = Math.min(vidaMaxima, vida + 2);
+                if (emisorParticulas != null) {
+                    double cx = x + ancho / 2.0;
+                    double cy = y + alto / 2.0;
+                    emisorParticulas.emitirCuración((float)cx, (float)cy, 5);
+                }
             }
         }
     }
@@ -760,6 +861,104 @@ public class Enemigo extends Entidad {
         }
     }
 
+    /**
+     * Jefe Fase 3: Invoca enemigos élite (no solo slimes).
+     * Puede invocar: Berserker, Invocador, Tanque Pesado, Espectro, Elementales.
+     */
+    private void invocarElites() {
+        if (nivelRef == null) return;
+        // Invocar 1-2 enemigos élite
+        int numElites = 1 + (int) (Math.random() * 2);
+        TipoEnemigo[] elitesPosibles = {
+            TipoEnemigo.BERSERKER, TipoEnemigo.INVOCADOR, 
+            TipoEnemigo.TANQUE_PESADO, TipoEnemigo.ESPECTRO,
+            TipoEnemigo.ELEMENTAL_FUEGO, TipoEnemigo.ELEMENTAL_HIELO,
+            TipoEnemigo.CABALLERO_CAIDO, TipoEnemigo.ALMA_PENADA
+        };
+        
+        for (int i = 0; i < numElites; i++) {
+            double angulo = Math.random() * Math.PI * 2;
+            double dist = 80 + Math.random() * 50;
+            double sx = x + Math.cos(angulo) * dist;
+            double sy = y + Math.sin(angulo) * dist;
+            
+            TipoEnemigo tipoElite = elitesPosibles[(int)(Math.random() * elitesPosibles.length)];
+            Sprite spriteElite = obtenerSpriteParaTipo(tipoElite);
+            
+            Enemigo elite = new Enemigo(
+                sx, sy, spriteElite, tipoElite, objetivo, nivelRef
+            );
+            // Los élites del jefe son más fuertes
+            elite.vida = (int)(elite.vida * 1.3);
+            elite.vidaMaxima = elite.vida;
+            elite.ataque = (int)(elite.ataque * 1.2);
+            
+            if (emisorParticulas != null) {
+                elite.setEmisorParticulas(emisorParticulas);
+            }
+            nivelRef.agregarEnemigoSecuaz(elite);
+        }
+        
+        // Efecto visual de invocación élite
+        if (emisorParticulas != null) {
+            double icx = x + ancho / 2.0;
+            double icy = y + alto / 2.0;
+            emisorParticulas.emitirOndaParticulas((float) icx, (float) icy, 25);
+            emisorParticulas.emitirMagia((float) icx, (float) icy, 20);
+        }
+        Pantalla pantalla = Juego.getPantalla();
+        if (pantalla != null) pantalla.activarShake(12, 7f);
+        Juego.getAudio().reproducir(AudioManager.SFX_JEFE);
+    }
+
+    /**
+     * Teletransporta al jefe cerca del jugador (Fase 3).
+     * Efecto visual dramático.
+     */
+    private void teletransportarCercaJugador() {
+        if (objetivo == null || nivelRef == null) return;
+        
+        double jcx = x + ancho / 2.0;
+        double jcy = y + alto / 2.0;
+        
+        // Efecto de salida
+        if (emisorParticulas != null) {
+            emisorParticulas.emitirOndaParticulas((float)jcx, (float)jcy, 30);
+            emisorParticulas.emitirMagia((float)jcx, (float)jcy, 20);
+            emisorParticulas.emitirHumo((float)jcx, (float)jcy, 15);
+        }
+        
+        // Calcular posición cerca del jugador (pero no encima)
+        double px = objetivo.getX() + objetivo.getAncho() / 2.0;
+        double py = objetivo.getY() + objetivo.getAlto() / 2.0;
+        double ang = Math.random() * Math.PI * 2;
+        double dist = 100 + Math.random() * 80; // 100-180px de distancia
+        double nx = px + Math.cos(ang) * dist;
+        double ny = py + Math.sin(ang) * dist;
+        
+        // Asegurar que esté en zona válida
+        int tileX = (int)(nx / Nivel.LADO_TILE);
+        int tileY = (int)(ny / Nivel.LADO_TILE);
+        if (nivelRef != null && tileX >= 0 && tileX < nivelRef.getAncho() && 
+            tileY >= 0 && tileY < nivelRef.getAlto() && 
+            !nivelRef.esTileSolido(tileX, tileY)) {
+            
+            // Efecto de entrada
+            if (emisorParticulas != null) {
+                emisorParticulas.emitirOndaParticulas((float)nx, (float)ny, 30);
+                emisorParticulas.emitirMagia((float)nx, (float)ny, 20);
+                emisorParticulas.emitirFuego((float)nx, (float)ny, 15);
+            }
+            
+            x = nx - ancho / 2.0;
+            y = ny - alto / 2.0;
+            
+            Pantalla pantalla = Juego.getPantalla();
+            if (pantalla != null) pantalla.activarShake(15, 8f);
+            Juego.getAudio().reproducir(AudioManager.SFX_DASH);
+        }
+    }
+
     private void invocarSecuacesInvocador() {
         if (nivelRef == null) return;
         // Invocar 1 slime verde alrededor del invocador
@@ -850,6 +1049,27 @@ public class Enemigo extends Entidad {
             Pantalla pantalla = Juego.getPantalla();
             if (pantalla != null) pantalla.activarShake(4, 3f);
         }
+    }
+
+    /**
+    /**
+     * Obtiene el sprite apropiado para un tipo de enemigo.
+     * Usado para invocar élites con el sprite correcto.
+     */
+    private static Sprite obtenerSpriteParaTipo(TipoEnemigo tipo) {
+        return switch (tipo) {
+            case BERSERKER -> Sprite.enemigoBerserker;
+            case INVOCADOR -> Sprite.enemigoInvocador;
+            case TANQUE_PESADO -> Sprite.enemigoTanquePesado;
+            case ESQUELETO -> Sprite.enemigoEsqueleto;
+            case ZOMBIE -> Sprite.enemigoZombie;
+            case ESPECTRO -> Sprite.enemigoEspectro;
+            case ELEMENTAL_FUEGO -> Sprite.enemigoElementalFuego;
+            case ELEMENTAL_HIELO -> Sprite.enemigoElementalHielo;
+            case CABALLERO_CAIDO -> Sprite.enemigoCaballeroCaido;
+            case ALMA_PENADA -> Sprite.enemigoAlmaPenada;
+            default -> Sprite.enemigo;
+        };
     }
 
     /**

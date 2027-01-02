@@ -488,13 +488,30 @@ public class EstadoJugando extends EstadoJuego {
                 int colorJefe = EstiloUI.mezclar(0xFFFF3344, 0xFFFFAA55, pulso);
                 EstiloUI.textoCentrado(rs, "¡JEFE DETECTADO!", centroX, 108, colorJefe, 2);
 
-                // Barra de vida del jefe
+                // Barra de vida del jefe CON INDICADOR DE FASE
                 int vidaJefe = Math.max(0, enemigo.getVida());
                 int vidaMaxJefe = Math.max(1, enemigo.getVidaMaxima());
                 double vidaJefePct = (double) vidaJefe / vidaMaxJefe;
+                
+                // Color de barra según fase
+                int bossBarA, bossBarB;
+                switch (enemigo.getFaseActual()) {
+                    case 2: // Fase 2: Naranja/Fuego
+                        bossBarA = 0xFFFF8800; bossBarB = 0xFFCC4400; break;
+                    case 3: // Fase 3: Rojo/Sangre
+                        bossBarA = 0xFFFF0000; bossBarB = 0xFF880000; break;
+                    default: // Fase 1: Morado
+                        bossBarA = EstiloUI.ROJO; bossBarB = EstiloUI.ROJO_OSCURO; break;
+                }
+                
                 EstiloUI.barra(rs, centroX - 150, 128, 300, 12, vidaJefePct,
-                    EstiloUI.ROJO, EstiloUI.ROJO_OSCURO, 0xFF10101C, 0xFF2A2A40);
-                EstiloUI.textoCentrado(rs, enemigo.getNombreTipo() + "  " + vidaJefe + " / " + vidaMaxJefe, centroX, 148, EstiloUI.BLANCO, 1);
+                    bossBarA, bossBarB, 0xFF10101C, 0xFF2A2A40);
+                
+                // Indicador de fase visual (iconos)
+                String faseIcon = switch (enemigo.getFaseActual()) {
+                    case 2 -> " 🔥 "; case 3 -> " 💀 "; default -> "";
+                };
+                EstiloUI.textoCentrado(rs, enemigo.getNombreTipo() + faseIcon + "  " + vidaJefe + " / " + vidaMaxJefe, centroX, 148, EstiloUI.BLANCO, 1);
 
                 // Anuncio de fase del jefe (deslizamiento con ease-out)
                 if (tickAnuncioFaseJefe > 0) {
@@ -504,8 +521,8 @@ public class EstadoJugando extends EstadoJuego {
                     EstiloUI.textoCentrado(rs, "FASE " + enemigo.getFaseActual(), centroX, 160 + (int)slideY, colorFase, 2);
                     String textoFase = switch (enemigo.getFaseActual()) {
                         case 1 -> "¡EL JEFE DESPIERTA!";
-                        case 2 -> "¡EL JEFE SE ENFURECE!";
-                        case 3 -> "¡FASE CRÍTICA!";
+                        case 2 -> "¡EL JEFE SE ENFURECE! 🔥";
+                        case 3 -> "¡FASE CRÍTICA! 💀";
                         default -> "";
                     };
                     if (!textoFase.isEmpty()) {
