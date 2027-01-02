@@ -17,14 +17,15 @@ public class PostProceso {
     private final int alto;
 
     // Vignette: 0.0 = sin efecto, 1.0 = máximo oscurecimiento en bordes
-    private float vignetteIntensidad = 0.06f;
+    // REDUCIDO significativamente para evitar sensación de "opaco/oscuro"
+    private float vignetteIntensidad = 0.02f;
 
     // Bloom simulado: intensidad del brillo suave sobre áreas brillantes
-    private float bloomIntensidad = 0.05f;
+    private float bloomIntensidad = 0.03f;
 
-    // Color grading: ajuste de brillo y contraste
-    private float brillo = 1.08f;
-    private float contraste = 1.05f;
+    // Color grading: ajuste de brillo y contraste - MÁS BRILLANTE
+    private float brillo = 1.15f;
+    private float contraste = 1.08f;
 
     // Scanline: intensidad de las líneas horizontales (0 = desactivado)
     private float scanlineIntensidad = 0.0f;
@@ -96,8 +97,8 @@ public class PostProceso {
     }
 
     private void aplicarVignette(Graphics2D g) {
-        // Intensidad efectiva: base + penalización por vida baja (hasta +25% cuando vida crítica)
-        float intensidadEfectiva = vignetteIntensidad + (1f - vidaNormalizada) * 0.25f;
+        // Intensidad efectiva: base + penalización por vida baja (hasta +10% cuando vida crítica) - REDUCIDO
+        float intensidadEfectiva = vignetteIntensidad + (1f - vidaNormalizada) * 0.10f;
         if (intensidadEfectiva <= 0f) return;
 
         if (vignetteCache == null || cachedVignette != intensidadEfectiva) {
@@ -114,8 +115,8 @@ public class PostProceso {
                 new float[]{0f, 0.5f, 1f},
                 new Color[]{
                     new Color(0, 0, 0, 0),
-                    new Color(0, 0, 0, (int)(60 * intensidadEfectiva)),
-                    new Color(0, 0, 0, (int)(180 * intensidadEfectiva))
+                    new Color(0, 0, 0, (int)(30 * intensidadEfectiva)),
+                    new Color(0, 0, 0, (int)(80 * intensidadEfectiva))
                 }
             );
             cg.setPaint(vignette);

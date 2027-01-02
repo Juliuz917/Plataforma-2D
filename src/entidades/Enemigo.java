@@ -210,7 +210,7 @@ public class Enemigo extends Entidad {
             velX += (velObjetivoX - velX) * 0.3;
             velY += (velObjetivoY - velY) * 0.3;
             
-            // Evitar paredes/estructuras sólidas (separación de tiles)
+            // Evitar paredes/estructuras sólidas (separación de tiles) - MEJORADO
             if (nivelRef != null && !puedeAtravesarParedes && !puedeVolar) {
                 double nextX = x + velX;
                 double nextY = y + velY;
@@ -248,16 +248,74 @@ public class Enemigo extends Entidad {
                 if (colX) { velX = 0; }
                 if (colY) { velY = 0; }
                 
-                // Si ambos bloqueados, intentar empujar ligeramente hacia afuera
+                // FIX: Separación activa - empujar fuera del muro si está dentro
+                // Verificar posición ACTUAL también (no solo la siguiente)
+                int curLeft = (int)(x / tileSize);
+                int curRight = (int)((x + ancho - 1) / tileSize);
+                int curTop = (int)(y / tileSize);
+                int curBottom = (int)((y + alto - 1) / tileSize);
+                
+                boolean insideWall = false;
+                double pushX = 0, pushY = 0;
+                
+                // Comprobar si el enemigo está DENTRO de un tile sólido
+                for (int tx = curLeft; tx <= curRight; tx++) {
+                    for (int ty = curTop; ty <= curBottom; ty++) {
+                        if (tx >= 0 && tx < nivelRef.getAncho() && ty >= 0 && ty < nivelRef.getAlto()) {
+                            if (nivelRef.esTileSolido(tx, ty)) {
+                                insideWall = true;
+                                // Calcular dirección de empuje hacia el centro del tile libre más cercano
+                                double tileCenterX = tx * tileSize + tileSize / 2.0;
+                                double tileCenterY = ty * tileSize + tileSize / 2.0;
+                                double enemyCenterX = x + ancho / 2.0;
+                                double enemyCenterY = y + alto / 2.0;
+                                double dx = enemyCenterX - tileCenterX;
+                                double dy = enemyCenterY - tileCenterY;
+                                double dist = Math.sqrt(dx * dx + dy * dy);
+                                if (dist > 0) {
+                                    pushX += dx / dist * 2.0; // Fuerza de empuje
+                                    pushY += dy / dist * 2.0;
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Aplicar empuje si está dentro de un muro
+                if (insideWall) {
+                    x += pushX;
+                    y += pushY;
+                }
+                
+                // Si ambos bloqueados en la siguiente posición, intentar empujar hacia afuera
                 if (colX && colY) {
-                    // Empujar hacia el centro del tile libre más cercano
                     int cx = (int)(x / tileSize);
                     int cy = (int)(y / tileSize);
                     if (cx > 0 && cx < nivelRef.getAncho() - 1 && cy > 0 && cy < nivelRef.getAlto() - 1) {
-                        if (!nivelRef.esTileSolido(cx - 1, cy)) velX = -1;
-                        else if (!nivelRef.esTileSolido(cx + 1, cy)) velX = 1;
-                        if (!nivelRef.esTileSolido(cx, cy - 1)) velY = -1;
-                        else if (!nivelRef.esTileSolido(cx, cy + 1)) velY = 1;
+                        // Buscar dirección libre más cercana
+                        double bestDist = Double.MAX_VALUE;
+                        double bestPushX = 0, bestPushY = 0;
+                        for (int dx = -1; dx <= 1; dx++) {
+                            for (int dy = -1; dy <= 1; dy++) {
+                                if (dx == 0 && dy == 0) continue;
+                                int nx = cx + dx;
+                                int ny = cy + dy;
+                                if (nx >= 0 && nx < nivelRef.getAncho() && ny >= 0 && ny < nivelRef.getAlto()) {
+                                    if (!nivelRef.esTileSolido(nx, ny)) {
+                                        double dist = dx * dx + dy * dy;
+                                        if (dist < bestDist) {
+                                            bestDist = dist;
+                                            bestPushX = dx * 2.0;
+                                            bestPushY = dy * 2.0;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (bestDist < Double.MAX_VALUE) {
+                            x += bestPushX;
+                            y += bestPushY;
+                        }
                     }
                 }
             }
@@ -724,6 +782,13 @@ public class Enemigo extends Entidad {
                 dejarZonaVeneno();
             }
 
+            // NUEVO: Efecto kill confirm satisfactorio
+            if (emisorParticulas != null) {
+                double kcX = x + ancho / 2.0;
+                double kcY = y + alto / 2.0;
+                emisorParticulas.emitirKillConfirm((float)kcX, (float)kcY, tipo.color, esJefe);
+            }
+            
             // Soltar orbe de XP en la posición del enemigo (más XP para jefe)
             int xpDrop = esJefe ? recompensaExp * 3 : recompensaExp;
             if (nivelRef != null && objetivo != null) {

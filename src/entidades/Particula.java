@@ -68,6 +68,22 @@ public class Particula extends Entidad {
         velocidadX *= 0.93;
         velocidadY *= 0.93;
 
+        // Gravedad ligera para algunas partículas (caen ligeramente)
+        if (spritePersonalizado != null) {
+            // Partículas de fuego/humo/magia/sangre tienen gravedad sutil
+            if (spritePersonalizado == Sprite.particulaFuego) {
+                velocidadY -= 0.05f; // Fuego sube
+            } else if (spritePersonalizado == Sprite.particulaHumo) {
+                velocidadY -= 0.03f; // Humo sube lento
+            } else if (spritePersonalizado == Sprite.particulaSangre) {
+                velocidadY += 0.08f; // Sangre cae rápido
+            } else if (spritePersonalizado == Sprite.particulaMagia) {
+                // Magia flota, ligera oscilación
+                velocidadX += (Math.random() - 0.5) * 0.05;
+                velocidadY += (Math.random() - 0.5) * 0.05;
+            }
+        }
+
         if (vida <= 0) {
             activa = false;
             eliminado = true;

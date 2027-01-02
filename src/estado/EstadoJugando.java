@@ -243,19 +243,31 @@ public class EstadoJugando extends EstadoJuego {
         rs.usarPostProceso = true;
 
         // Limpiar luces acumuladas del frame anterior ANTES de añadir nuevas
+        // IMPORTANTE: Solo limpiar UNA vez por frame aquí (no en Nivel.renderizar legacy)
         if (pantalla != null) {
             pantalla.getIluminacion().limpiarLuces();
         }
 
         // Luz del jugador (sigue al jugador) - color blanco cálido, no cian
+        // Evitar acumulación: SOLO una luz del jugador por frame
         if (jugador != null && pantalla != null) {
             pantalla.getIluminacion().addLuzPuntual(
                 (float) jugador.getX() + jugador.getAncho() / 2.0f,
                 (float) jugador.getY() + jugador.getAlto() / 2.0f,
-                80f,    // Radio más pequeño que antorchas
-                0.5f,   // Intensidad reducida
-                0xFFF8E0 // Blanco cálido/ámbar suave en lugar de cian
+                120f,   // Radio aumentado para mejor visibilidad
+                0.35f,  // Intensidad más sutil
+                0xFFF8E0 // Blanco cálido/ámbar suave (NO cian)
             );
+        }
+
+        // Luces de antorchas del nivel (se añaden después de la luz del jugador)
+        if (nivel != null && pantalla != null) {
+            for (int[] antorcha : nivel.getAntorchas()) {
+                pantalla.getIluminacion().addLuzPuntual(
+                    antorcha[0], antorcha[1],
+                    100f, 0.5f, 0xFFFFD700 // Dorado/ámbar suave
+                );
+            }
         }
 
         // Vignette dinámica según vida del jugador (más oscura con poca vida)
@@ -351,15 +363,19 @@ public class EstadoJugando extends EstadoJuego {
             EstiloUI.ACENTO, EstiloUI.ACENTO_OSCURO, 0xFF10101C, 0xFF2A2A40);
 
         // ==================== PANEL SUPERIOR CENTRO: CONSEJOS / TIPS ====================
-        int tipsX = w / 2 - 200;
+        int tipsX = w / 2 - 220;
         int tipsY = 8;
-        EstiloUI.panelAcento(rs, tipsX, tipsY, 400, 22, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ORO);
-        int tipIdx = (tickAnimHud / 300) % 4;
+        EstiloUI.panelAcento(rs, tipsX, tipsY, 440, 22, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ORO);
+        int tipIdx = (tickAnimHud / 300) % 8;
         String[] tips = {
             "CONSEJO: Mantén J para ataque cargado (más daño + onda)",
-            "CONSEJO: Dash (Shift) da invencibilidad breve",
-            "CONSEJO: X = ataque giratorio (área 360°)",
-            "CONSEJO: E abre cofres / T tienda / L talentos"
+            "CONSEJO: Dash (Shift) da invencibilidad breve + atraviesa enemigos",
+            "CONSEJO: X = ataque giratorio (área 360°) - ideal para grupos",
+            "CONSEJO: E abre cofres / T tienda / L talentos / ESC pausa",
+            "CONSEJO: Críticos (15% base) hacen 2x daño + hit-stop",
+            "CONSEJO: Orbes XP (amarillos) y vida (verdes) - recógelos!",
+            "CONSEJO: Enemigos élite (dorados) dan más XP y monedas",
+            "CONSEJO: Talentos permanentes (L) mejoran stats para siempre"
         };
         EstiloUI.textoCentrado(rs, tips[tipIdx], w / 2, tipsY + 5, EstiloUI.ORO, 1);
 
@@ -388,6 +404,49 @@ public class EstadoJugando extends EstadoJuego {
             EstiloUI.panelAcento(rs, puX, puY - puIdx * 16, 268, 14, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ORO);
             EstiloUI.texto(rs, "⚔ ATAQUE RÁPIDO: " + (jugador.getTickPowerUpAtaqueRapido() / 60) + "s", puX + 14, puY - puIdx * 16 + 3, EstiloUI.ORO, 1);
             puIdx++;
+        }
+
+        // ==================== TALENTOS PERMANENTES ACTIVOS (izquierda, sobre panel XP) ====================
+        int talentX = 8;
+        int talentY = panelInfY - 18;
+        int talentIdx = 0;
+        // Talento 1: Crítico Letal
+        if (jugador.getProbabilidadCritico() > 0.15) {
+            EstiloUI.panelAcento(rs, talentX, talentY - talentIdx * 14, 268, 12, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ORO);
+            EstiloUI.texto(rs, "★ CRÍTICO +" + (int)((jugador.getProbabilidadCritico() - 0.15) * 100) + "%", talentX + 12, talentY - talentIdx * 14 + 2, EstiloUI.ORO, 1);
+            talentIdx++;
+        }
+        // Talento 2: Golpe Demoledor
+        if (jugador.getBonoDaño() > 0) {
+            EstiloUI.panelAcento(rs, talentX, talentY - talentIdx * 14, 268, 12, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ROJO);
+            EstiloUI.texto(rs, "★ DAÑO +" + (int)jugador.getBonoDaño(), talentX + 12, talentY - talentIdx * 14 + 2, EstiloUI.ROJO, 1);
+            talentIdx++;
+        }
+        // Talento 3: Reflejos Felinos (velocidad)
+        if (jugador.getVelocidadEfectiva() > jugador.getVelocidad()) {
+            EstiloUI.panelAcento(rs, talentX, talentY - talentIdx * 14, 268, 12, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ACENTO);
+            EstiloUI.texto(rs, "★ VELOCIDAD +" + String.format("%.1f", jugador.getVelocidadEfectiva() - jugador.getVelocidad()), talentX + 12, talentY - talentIdx * 14 + 2, EstiloUI.ACENTO, 1);
+            talentIdx++;
+        }
+        // Talento 4: Vida Extra
+        if (jugador.getVidaExtra() > 0) {
+            EstiloUI.panelAcento(rs, talentX, talentY - talentIdx * 14, 268, 12, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.VERDE);
+            EstiloUI.texto(rs, "★ VIDA +" + jugador.getVidaExtra(), talentX + 12, talentY - talentIdx * 14 + 2, EstiloUI.VERDE, 1);
+            talentIdx++;
+        }
+        // Talento 5: Dash mejorado
+        int baseDashCD = 90;
+        int effectiveDashCD = jugador.getCooldownDashEfectivo();
+        if (effectiveDashCD < baseDashCD) {
+            EstiloUI.panelAcento(rs, talentX, talentY - talentIdx * 14, 268, 12, EstiloUI.PANEL, EstiloUI.BORDE, 0xFF6A6A92);
+            EstiloUI.texto(rs, "★ DASH -" + (baseDashCD - effectiveDashCD) + " CD", talentX + 12, talentY - talentIdx * 14 + 2, 0xFF6A6A92, 1);
+            talentIdx++;
+        }
+        // Talento 6: Resistencia
+        if (jugador.getReduccionDañoTalento() > 0 || jugador.getArmaduraTalento() > 0) {
+            EstiloUI.panelAcento(rs, talentX, talentY - talentIdx * 14, 268, 12, EstiloUI.PANEL, EstiloUI.BORDE, 0xFF8888FF);
+            EstiloUI.texto(rs, "★ RESIST. " + (int)(jugador.getReduccionDañoTalento() * 100) + "% / ARM " + jugador.getArmaduraTalento(), talentX + 12, talentY - talentIdx * 14 + 2, 0xFF8888FF, 1);
+            talentIdx++;
         }
 
         // ==================== INDICADORES CENTRALES ====================

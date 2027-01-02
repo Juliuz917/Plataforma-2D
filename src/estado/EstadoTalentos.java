@@ -58,6 +58,24 @@ public class EstadoTalentos extends EstadoJuego {
                     jugador.agregarMoneda(-coste);
                     // Re-aplicar talentos al jugador
                     ProgresionSistema.aplicarTalentosAJugador(jugador);
+                    
+                    // NUEVO: Efecto visual de talento aprendido
+                    if (jugador.getEmisorParticulas() != null) {
+                        double cx = jugador.getX() + jugador.getAncho() / 2.0;
+                        double cy = jugador.getY() + jugador.getAlto() / 2.0;
+                        // Color según tipo de talento
+                        int talentoColor = switch (opcionSeleccionada) {
+                            case 0 -> 0xFFFF0000; // Crítico - rojo
+                            case 1 -> 0xFFFFD700; // Daño - dorado
+                            case 2 -> 0xFF00FFFF; // Dash - cian
+                            case 3 -> 0xFF00FF00; // Vida - verde
+                            case 4 -> 0xFF8888FF; // Velocidad - azul
+                            case 5 -> 0xFF88AAFF; // Armadura - azul claro
+                            case 6 -> 0xFFFFAA00; // Resistencia - naranja
+                            default -> 0xFFFFD700;
+                        };
+                        jugador.getEmisorParticulas().emitirTalentoAprendido((float)cx, (float)cy, talentoColor);
+                    }
                     Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
                 } else {
                     Juego.getAudio().reproducir(AudioManager.SFX_DAÑO_JUGADOR);

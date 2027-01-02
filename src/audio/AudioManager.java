@@ -94,9 +94,13 @@ public class AudioManager {
     }
 
     public void setHabilitado(boolean habilitado) {
+        boolean antes = this.habilitado;
         this.habilitado = habilitado;
         if (!habilitado) {
             detenerTodos();
+        } else if (!antes && habilitado) {
+            // Si se acaba de activar, reiniciar música
+            iniciarMusica();
         }
     }
 
@@ -104,10 +108,25 @@ public class AudioManager {
 
     public void setVolumenMaestro(float volumen) {
         this.volumenMaestro = Math.max(0f, Math.min(1f, volumen));
+        // Aplicar volumen inmediatamente a la música si está sonando
+        aplicarVolumenAMusica();
     }
 
     public float getVolumenMaestro() {
         return volumenMaestro;
+    }
+
+    /**
+     * Aplica el volumen maestro actual al clip de música si está reproduciéndose.
+     */
+    private void aplicarVolumenAMusica() {
+        if (clipMusica != null && clipMusica.isOpen()) {
+            try {
+                FloatControl gain = (FloatControl) clipMusica.getControl(FloatControl.Type.MASTER_GAIN);
+                float db = volumenMaestro > 0f ? (float) (Math.log10(volumenMaestro) * 20.0) : -80.0f;
+                gain.setValue(Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), db)));
+            } catch (IllegalArgumentException ignored) {}
+        }
     }
 
     /**

@@ -218,7 +218,8 @@ public class Jugador extends Entidad {
                 // Frame de impacto - hacer daño y generar partículas
                 ejecutarAtaque();
                 generarParticulasAtaque();
-                tickAnimAtaque = 5; // Frames visibles del sprite de ataque
+                // Duración de animación según tipo de ataque
+                tickAnimAtaque = ataqueCargado ? 12 : 8; // Cargado: 12 frames (0.2s), Normal: 8 frames (0.13s)
             }
         }
         if (tickAnimAtaque > 0) {
@@ -525,17 +526,26 @@ public class Jugador extends Entidad {
             
             // IMPACT VISUAL: Partículas y onda en el punto de impacto EXACTO
             if (emisorParticulas != null) {
-                // Impacto direccional en el enemigo golpeado
-                emisorParticulas.emitirImpacto((float)ex, (float)ey, ataqueCargado ? 15 : 10);
+                // Impacto direccional en el enemigo golpeado - MÁS partículas
+                emisorParticulas.emitirImpacto((float)ex, (float)ey, ataqueCargado ? 25 : 18);
+                // Partículas de sangre/daño
+                emisorParticulas.emitirSangre((float)ex, (float)ey, ataqueCargado ? 12 : 8);
                 if (esCritico) {
-                    emisorParticulas.emitirChispas((float)ex, (float)ey, kx, ky, 8, true);
+                    // NUEVO: Efecto crítico épico
+                    emisorParticulas.emitirCritico((float)ex, (float)ey, kx, ky);
                 }
             }
             
-            // Onda de impacto visual
-            OndasImpacto.agregar(ex, ey, 12, ataqueCargado ? 60 : 40, 8, 
+            // Onda de impacto visual - MÁS GRANDE y visible
+            OndasImpacto.agregar(ex, ey, 18, ataqueCargado ? 80 : 55, 10, 
                 esCritico ? 0xFFFFD700 : (ataqueCargado ? 0xFF00FFFF : 0xFFFFFFFF), 
-                ataqueCargado ? 3 : 2);
+                ataqueCargado ? 4 : 3);
+            
+            // Screen shake en el impacto (feedback táctil visual)
+            Pantalla p = Juego.getPantalla();
+            if (p != null) {
+                p.activarShake(ataqueCargado ? 8 : 5, ataqueCargado ? 6.0f : 4.0f);
+            }
             
             // Hit-stop extra en golpes críticos o cargados (impacto "pesado")
             if (esCritico) {
@@ -674,11 +684,11 @@ public class Jugador extends Entidad {
         vida = vidaMaxima;
         ataque += 3;
         velocidad += 0.1;
-        // Partículas de subida de nivel (doradas) usando el pool
+        // NUEVO: Efecto subida de nivel ÉPICA
         if (emisorParticulas != null) {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
-            emisorParticulas.emitirSubidaNivel((float)cx, (float)cy, 15);
+            emisorParticulas.emitirSubidaNivelEpica((float)cx, (float)cy);
         } else if (nivelRef != null) {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
@@ -955,21 +965,28 @@ public class Jugador extends Entidad {
         }
 
         // --- Estelas de dash (dibujadas detrás del jugador) ---
+        // FIX: Estela muy sutil, solo 3 puntos, alpha muy bajo para evitar "raya cian" en pantalla
         if (dashActivo && !historialDash.isEmpty() && Sprite.estela != null) {
             BufferedImage imgEstela = Sprite.estela.getImagen();
             if (imgEstela != null) {
                 int i = 0;
-                int maxHist = Math.min(historialDash.size(), 4); // Máximo 4 puntos de estela
+                int maxHist = Math.min(historialDash.size(), 3); // Reducido a 3 puntos máximo
                 for (double[] pos : historialDash) {
                     if (i >= maxHist) break;
-                    // Alpha bajo y decreciente: muy sutil
-                    float alpha = 0.15f + (0.25f * i / Math.max(1, maxHist - 1));
+                    // Alpha muy bajo y decreciente: casi invisible, solo sugerencia de movimiento
+                    float alpha = 0.08f + (0.12f * i / Math.max(1, maxHist - 1));
                     int estelaX = (int) pos[0] + ancho / 2 - Sprite.estela.lado / 2;
                     int estelaY = (int) pos[1] + alto / 2 - Sprite.estela.lado / 2;
-                    rs.entidades.add(new RenderState.EntitySnapshot(
-                        estelaX, estelaY, Sprite.estela.lado, Sprite.estela.lado,
-                        imgEstela, alpha, false
-                    ));
+                    // Solo dibujar si las coordenadas son válidas (evitar basura)
+                    int screenW = Juego.getAncho();
+                    int screenH = Juego.getAlto();
+                    if (estelaX > -100 && estelaX < screenW + 100 &&
+                        estelaY > -100 && estelaY < screenH + 100) {
+                        rs.entidades.add(new RenderState.EntitySnapshot(
+                            estelaX, estelaY, Sprite.estela.lado, Sprite.estela.lado,
+                            imgEstela, alpha, false
+                        ));
+                    }
                     i++;
                 }
             }

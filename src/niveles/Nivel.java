@@ -97,8 +97,10 @@ public class Nivel {
     private Sprite spriteCesped;
     private Sprite spriteAgua;
     private Sprite spritePiedra;
-    private Sprite spriteArbol;
-    private Sprite[] spriteArbolVariantes;
+    private Sprite spriteArbolTronco; // Solo tronco para tile base
+    private Sprite[] spriteArbolTroncoVariantes; // Troncos por variante
+    private Sprite spriteArbol; // Árbol completo (compatibilidad)
+    private Sprite[] spriteArbolVariantes; // Copas completas por variante
     private Sprite spriteArbusto; // Decorativo
     private Sprite[] spriteArbustoVariantes;
     private Sprite spriteMuro;
@@ -133,8 +135,10 @@ public class Nivel {
         spriteCesped = Sprite.cespedProgramatico;
         spriteAgua = Sprite.agua;
         spritePiedra = Sprite.piedra;
-        spriteArbol = Sprite.arbol;
-        spriteArbolVariantes = Sprite.arbolVariantes;
+        spriteArbolTronco = Sprite.arbolTronco; // Solo tronco para tile base
+        spriteArbolTroncoVariantes = Sprite.arbolTroncoVariantes; // Troncos por variante
+        spriteArbol = Sprite.arbol; // Árbol completo (para compatibilidad)
+        spriteArbolVariantes = Sprite.arbolVariantes; // Copas completas por variante
         spriteArbusto = Sprite.arbusto;
         spriteArbustoVariantes = Sprite.arbustoVariantes;
         spriteMuro = Sprite.muro;
@@ -951,7 +955,7 @@ public class Nivel {
             case TILE_CESPED: return obtenerSpriteCesped(tx, ty);
             case TILE_AGUA: return spriteAgua;
             case TILE_PIEDRA: return spritePiedra;
-            case TILE_ARBOL: return spriteArbol;
+            case TILE_ARBOL: return spriteArbolTronco; // Solo tronco en tile base
             case TILE_MURO: return spriteMuro;
             case TILE_LAVA: return spriteLava;
             case TILE_LAVA_DAÑO: return Sprite.lavaTile != null ? Sprite.lavaTile : spriteLava;
@@ -1012,6 +1016,8 @@ public class Nivel {
     public int getEnemigosMaximosOleada() { return enemigosMaximosOleada; }
     public int getEnemigosEliminadosOleada() { return enemigosEliminadosOleada; }
     public boolean isOleadaActiva() { return oleadaActiva; }
+    
+    public List<int[]> getAntorchas() { return antorchas; }
 
     // Añadir entidad dinámicamente (orbes XP, partículas, etc.)
     public void agregarEntidad(Entidad e) {
@@ -1168,6 +1174,41 @@ public class Nivel {
                 rs.entidades.add(new RenderState.EntitySnapshot(
                     ax, ay, arbustoSprite.lado, arbustoSprite.lado, cached, 1.0f, false
                 ));
+            }
+        }
+
+        // Renderizar copas de árboles (transparentes) sobre los tiles pero bajo entidades
+        // Esto evita el doble renderizado y bugs visuales
+        // Reutilizar variables de cámara ya definidas arriba (camX, camY, xInicio, yInicio, xFin, yFin)
+        for (int y = yInicio; y < yFin; y++) {
+            for (int x = xInicio; x < xFin; x++) {
+                int tile = tiles[x + y * ancho];
+                if (tile == TILE_ARBOL) {
+                    int varianteIdx = arbolVariantesMap[x + y * ancho];
+                    Sprite arbolSprite = (varianteIdx >= 0 && varianteIdx < spriteArbolVariantes.length)
+                        ? spriteArbolVariantes[varianteIdx] : spriteArbol;
+                    int dx = x * LADO_TILE;
+                    int dy = y * LADO_TILE;
+                    // Dibujar solo la copa (parte superior ~22px) con alpha
+                    BufferedImage img = arbolSprite.getImagen();
+                    if (img != null) {
+                        int copaAlto = 22;
+                        int sourceY = 0;
+                        int sourceHeight = copaAlto;
+                        int destY = dy;
+                        int destHeight = copaAlto;
+
+                        // Culling con cámara (ya tenemos camX, camY)
+                        int screenX = dx - camX;
+                        int screenY = dy - camY;
+                        if (screenX + 32 < 0 || screenX >= pantalla.obtenerAncho() ||
+                            screenY + destHeight < 0 || screenY >= pantalla.obtenerAlto()) continue;
+
+                        rs.entidades.add(new RenderState.EntitySnapshot(
+                            dx, destY, 32, destHeight, img, 1.0f, false
+                        ));
+                    }
+                }
             }
         }
 

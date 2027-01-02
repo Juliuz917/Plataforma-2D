@@ -117,6 +117,14 @@ public class EstadoTienda extends EstadoJuego {
             jugador.agregarMoneda(-precio);
             niveles[indice]++;
             aplicarMejora(indice);
+            
+            // NUEVO: Efecto visual de compra
+            if (jugador.getEmisorParticulas() != null) {
+                double cx = jugador.getX() + jugador.getAncho() / 2.0;
+                double cy = jugador.getY() + jugador.getAlto() / 2.0;
+                jugador.getEmisorParticulas().emitirCompra((float)cx, (float)cy);
+            }
+            Juego.getAudio().reproducir(AudioManager.SFX_COMPRA);
         }
     }
 

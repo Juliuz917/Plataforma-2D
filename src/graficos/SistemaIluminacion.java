@@ -18,8 +18,8 @@ public class SistemaIluminacion {
     private final int ancho;
     private final int alto;
 
-    // Color ambiental global (iluminación base de la escena)
-    private int colorAmbiente = 0xFF151525; // Noche oscura pero no negra
+    // Color ambiental global (iluminación base de la escena) - MÁS CLARO para evitar sensación opaca
+    private int colorAmbiente = 0xFF252535; // Noche menos oscura, más azulada
 
     // Lista de luces activas
     private final List<Luz> luces = new ArrayList<>();
@@ -31,8 +31,8 @@ public class SistemaIluminacion {
     private boolean lightMapSucio = true;
     private boolean usarVolatil = false;
 
-    // Opacidad general del overlay de iluminación (0.0 = sin efecto, 1.0 = máximo)
-    private float opacidadLuz = 0.55f;
+    // Opacidad general del overlay de iluminación (0.0 = sin efecto, 1.0 = máximo) - REDUCIDO
+    private float opacidadLuz = 0.35f;
 
     // Cache de máscaras de luz pre-renderizadas: clave = "radio|color|intensidad"
     private final java.util.Map<String, BufferedImage> mascaraCache = new java.util.LinkedHashMap<String, BufferedImage>() {

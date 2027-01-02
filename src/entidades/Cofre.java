@@ -34,6 +34,10 @@ public class Cofre extends ObjetoInteractivo {
         if (interactuado) return false;
         boolean abierto = super.interactuar();
         if (abierto) {
+            // NUEVO: Efecto visual de cofre abierto (usa emisor del jugador)
+            if (nivelRef != null && nivelRef.getJugador() != null && nivelRef.getJugador().getEmisorParticulas() != null) {
+                nivelRef.getJugador().getEmisorParticulas().emitirCofreAbierto((float)x, (float)y);
+            }
             // Reproducir sonido de cofre abriéndose
             Juego.getAudio().reproducir(AudioManager.SFX_MONEDA);
             // Soltar monedas y XP en la posición del cofre
