@@ -195,18 +195,66 @@ public class EmisorParticulas {
     /**
      * Pone en el RenderState todas las partículas activas del pool.
      * Llamar desde el hilo de update al construir el RenderState.
+     * Cada partícula usa su propio sprite (por defecto o personalizado para partículas avanzadas).
      */
     public void construirRenderState(RenderState rs, Pantalla pantalla) {
         Particula[] activas = pool.getParticulasActivas();
-        Sprite spriteParticula = Sprite.particula;
-        if (spriteParticula == null) return;
-        BufferedImage img = spriteParticula.getImagen();
-        if (img == null) return;
         for (Particula p : activas) {
-            float alphaVida = (float) p.getVida() / Math.max(1, p.getVidaMaxima());
-            rs.entidades.add(new RenderState.EntitySnapshot(
-                (int) p.x, (int) p.y, p.ancho, p.alto, img, alphaVida, false
-            ));
+            p.construirRenderState(rs, pantalla);
+        }
+    }
+
+    // ===== NUEVAS PARTÍCULAS AVANZADAS =====
+
+    /** Partículas de fuego (naranja-rojo brillante) para jefe y lava. */
+    public void emitirFuego(float x, float y, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            double angulo = Math.random() * Math.PI * 2;
+            float velocidad = 3.0f + (float) (Math.random() * 4.0f);
+            float vx = (float) (Math.cos(angulo) * velocidad);
+            float vy = (float) (Math.sin(angulo) * velocidad - 1.0f); // Suben ligeramente
+            float vida = 20 + (float) (Math.random() * 15);
+            float tamano = 4 + (float) (Math.random() * 4);
+            pool.activarConSprite(x, y, vx, vy, vida, tamano, Sprite.particulaFuego);
+        }
+    }
+
+    /** Partículas de humo (gris difuso) para explosiones y muerte. */
+    public void emitirHumo(float x, float y, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            double angulo = Math.random() * Math.PI * 2;
+            float velocidad = 1.0f + (float) (Math.random() * 2.0f);
+            float vx = (float) (Math.cos(angulo) * velocidad);
+            float vy = (float) (Math.sin(angulo) * velocidad - 0.5f); // Suben lentamente
+            float vida = 30 + (float) (Math.random() * 20);
+            float tamano = 6 + (float) (Math.random() * 6);
+            pool.activarConSprite(x, y, vx, vy, vida, tamano, Sprite.particulaHumo);
+        }
+    }
+
+    /** Partículas de magia (púrpura brillante) para ataques cargados y jefe. */
+    public void emitirMagia(float x, float y, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            double angulo = Math.random() * Math.PI * 2;
+            float velocidad = 2.0f + (float) (Math.random() * 3.0f);
+            float vx = (float) (Math.cos(angulo) * velocidad);
+            float vy = (float) (Math.sin(angulo) * velocidad);
+            float vida = 25 + (float) (Math.random() * 15);
+            float tamano = 5 + (float) (Math.random() * 5);
+            pool.activarConSprite(x, y, vx, vy, vida, tamano, Sprite.particulaMagia);
+        }
+    }
+
+    /** Partículas de sangre (rojo oscuro) para daño y muerte violenta. */
+    public void emitirSangre(float x, float y, int cantidad) {
+        for (int i = 0; i < cantidad; i++) {
+            double angulo = Math.random() * Math.PI * 2;
+            float velocidad = 2.0f + (float) (Math.random() * 3.0f);
+            float vx = (float) (Math.cos(angulo) * velocidad);
+            float vy = (float) (Math.sin(angulo) * velocidad);
+            float vida = 15 + (float) (Math.random() * 10);
+            float tamano = 3 + (float) (Math.random() * 3);
+            pool.activarConSprite(x, y, vx, vy, vida, tamano, Sprite.particulaSangre);
         }
     }
 

@@ -39,6 +39,21 @@ public class ParticlePool {
         return false; // Pool lleno
     }
 
+    /**
+     * Activa una partícula inactiva con sprite personalizado (partículas avanzadas).
+     */
+    public boolean activarConSprite(float x, float y, float vx, float vy, float vida, float tamano, graficos.Sprite sp) {
+        for (int i = 0; i < maxParticulas; i++) {
+            if (!pool[i].activa) {
+                pool[i].reiniciarConSprite(x, y, vx, vy, vida, tamano, sp);
+                pool[i].activa = true;
+                activoCount++;
+                return true;
+            }
+        }
+        return false; // Pool lleno
+    }
+
     /** Actualiza todas las partículas activas. Devuelve las que murieron. */
     public int actualizar() {
         int muertas = 0;

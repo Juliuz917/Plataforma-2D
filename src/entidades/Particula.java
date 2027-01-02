@@ -11,6 +11,9 @@ public class Particula extends Entidad {
     private int vida;
     private int vidaMaxima; // Ya no es final para permitir reiniciar()
     private final int colorBase; // RGB sin alpha
+    // Sprite personalizado para partículas avanzadas (fuego, humo, magia, sangre).
+    // Si es null, se usa el sprite por defecto (Sprite.particula).
+    public Sprite spritePersonalizado = null;
 
     public Particula(double x, double y, int color) {
         super(x, y, Sprite.particula);
@@ -42,6 +45,15 @@ public class Particula extends Entidad {
         this.alto = (int) tamano;
         this.activa = true;
         this.eliminado = false;
+        this.spritePersonalizado = null; // Reset: usar sprite por defecto
+    }
+
+    /**
+     * Reactiva una partícula con sprite personalizado (para partículas avanzadas: fuego, humo, magia, sangre).
+     */
+    public void reiniciarConSprite(float x, float y, float vx, float vy, float vida, float tamano, Sprite sp) {
+        reiniciar(x, y, vx, vy, vida, tamano);
+        this.spritePersonalizado = sp;
     }
 
     @Override
@@ -75,8 +87,11 @@ public class Particula extends Entidad {
 
     @Override
     public void construirRenderState(RenderState rs, Pantalla pantalla) {
-        if (!activa || sprite == null) return;
-        BufferedImage img = sprite.getImagen();
+        if (!activa) return;
+        // Usar sprite personalizado si existe (partículas avanzadas: fuego, humo, magia, sangre)
+        Sprite spriteAUsar = spritePersonalizado != null ? spritePersonalizado : sprite;
+        if (spriteAUsar == null) return;
+        BufferedImage img = spriteAUsar.getImagen();
         if (img != null) {
             float alphaVida = (float) vida / vidaMaxima;
             rs.entidades.add(new RenderState.EntitySnapshot(

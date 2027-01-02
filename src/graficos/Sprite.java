@@ -97,6 +97,11 @@ public final class Sprite {
     public static Sprite particulaRoja; // Partícula roja (daño)
     public static Sprite particulaVerde; // Partícula verde (curación)
     public static Sprite particulaDorada; // Partícula dorada (XP)
+    // ===== PARTÍCULAS AVANZADAS =====
+    public static Sprite particulaFuego;   // Partícula de fuego (naranja-rojo)
+    public static Sprite particulaHumo;    // Partícula de humo (gris)
+    public static Sprite particulaMagia;   // Partícula de magia (púrpura)
+    public static Sprite particulaSangre;  // Partícula de sangre (rojo oscuro)
     public static Sprite sombraSprite; // Sombra pre-renderizada para entidades (rendimiento)
     public static Sprite estela;       // Estela de movimiento para dash/enemigo rápido
     public static Sprite flechaProyectil; // Flecha/proyectil para enemigo arquero
@@ -177,6 +182,11 @@ public final class Sprite {
         particulaRoja = crearParticula(8, 0xFF0000); // Partícula roja (daño)
         particulaVerde = crearParticula(8, 0x00FF00); // Partícula verde (curación)
         particulaDorada = crearParticula(8, 0xFFD700); // Partícula dorada (XP)
+        // ===== PARTÍCULAS AVANZADAS =====
+        particulaFuego = crearParticulaFuego(10); // Partícula de fuego (naranja-rojo, para jefe/lava)
+        particulaHumo = crearParticulaHumo(12);   // Partícula de humo (gris, para explosiones/muerte)
+        particulaMagia = crearParticulaMagia(8);  // Partícula de magia (púrpura, para ataques cargados)
+        particulaSangre = crearParticulaSangre(8); // Partícula de sangre (rojo oscuro, para daño)
     }
 
     private static BufferedImage crearAtlasCesped(Sprite[] variantes) {
@@ -734,197 +744,216 @@ public final class Sprite {
     private static Sprite crearJugador(int lado, boolean atacando) {
         Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
         for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0; // Transparente
-        
+
         int cx = lado / 2;
         int cy = lado / 2;
-        
-        // --- PIERNAS con más definición y contorno ---
-        for (int y = 6; y <= 16; y++) {
-            // Pierna izquierda (más ancha arriba, más estrecha abajo = forma de pierna)
-            for (int x = -7; x <= -1; x++) {
-                if (x*x + (y-10)*(y-10) <= 36) {
+
+        // ============ PIERNAS Y BOTAS ============
+        // Pierna izquierda (forma de pierna con muslo más ancho)
+        for (int y = 5; y <= 16; y++) {
+            for (int x = -8; x <= -1; x++) {
+                if (x*x + (y-10)*(y-10) <= 40) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        float t = (y - 6) / 10.0f;
-                        int r = (int) (25 + 15 * t);
-                        int g = (int) (45 + 25 * t);
-                        int b = (int) (85 + 45 * t);
-                        // Contorno oscuro en los bordes de la pierna
+                        float t = (y - 5) / 11.0f;
+                        int r = (int) (40 + 20 * t);
+                        int g = (int) (60 + 20 * t);
+                        int b = (int) (100 + 30 * t);
+                        // Contorno oscuro en bordes
                         float dist = (float) Math.sqrt(x*x + (y-10)*(y-10)) / 6.0f;
-                        if (dist > 0.85f) {
-                            r = Math.max(0, r - 30);
-                            g = Math.max(0, g - 30);
-                            b = Math.max(0, b - 30);
-                        }
-                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
-                    }
-                }
-            }
-            // Pierna derecha
-            for (int x = 1; x <= 7; x++) {
-                if (x*x + (y-10)*(y-10) <= 36) {
-                    int px = cx + x;
-                    int py = cy + y;
-                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        float t = (y - 6) / 10.0f;
-                        int r = (int) (25 + 15 * t);
-                        int g = (int) (45 + 25 * t);
-                        int b = (int) (85 + 45 * t);
-                        float dist = (float) Math.sqrt(x*x + (y-10)*(y-10)) / 6.0f;
-                        if (dist > 0.85f) {
-                            r = Math.max(0, r - 30);
-                            g = Math.max(0, g - 30);
-                            b = Math.max(0, b - 30);
+                        if (dist > 0.88f) {
+                            r = Math.max(0, r - 35);
+                            g = Math.max(0, g - 35);
+                            b = Math.max(0, b - 35);
                         }
                         s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
                     }
                 }
             }
         }
-        // Pies con contorno
-        for (int y = cy + 15; y <= cy + 16; y++) {
-            for (int x = cx - 6; x <= cx + 5; x++) {
+        // Pierna derecha
+        for (int y = 5; y <= 16; y++) {
+            for (int x = 1; x <= 8; x++) {
+                if (x*x + (y-10)*(y-10) <= 40) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float t = (y - 5) / 11.0f;
+                        int r = (int) (40 + 20 * t);
+                        int g = (int) (60 + 20 * t);
+                        int b = (int) (100 + 30 * t);
+                        float dist = (float) Math.sqrt(x*x + (y-10)*(y-10)) / 6.0f;
+                        if (dist > 0.88f) {
+                            r = Math.max(0, r - 35);
+                            g = Math.max(0, g - 35);
+                            b = Math.max(0, b - 35);
+                        }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Botas (parte inferior oscura y gruesa)
+        for (int y = cy + 14; y <= cy + 17; y++) {
+            for (int x = cx - 8; x <= cx + 8; x++) {
                 if (x >= 0 && x < lado && y >= 0 && y < lado) {
-                    s.pixeles[x + y * lado] = 0xFF111122;
+                    int botaColor = (y == cy + 16 || y == cy + 17) ? 0xFF1A1A2E : 0xFF2A2A4E;
+                    s.pixeles[x + y * lado] = botaColor;
                 }
             }
         }
-        
-        // --- CUERPO (torso con armadura azul detallada y gradiente) ---
-        for (int y = -10; y <= 8; y++) {
-            for (int x = -10; x <= 10; x++) {
-                if (x*x + y*y <= 100) {
+        // Detalle de suela de bota
+        for (int x = cx - 7; x <= cx + 7; x++) {
+            if (x >= 0 && x < lado) s.pixeles[x + (cy + 17) * lado] = 0xFF0F0F1E;
+        }
+
+        // ============ CUERPO Y ARMADURA ============
+        // Torso con armadura azul plateada y gradiente
+        for (int y = -9; y <= 8; y++) {
+            for (int x = -11; x <= 11; x++) {
+                if (x*x + y*y <= 121) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        float dist = (float) Math.sqrt(x*x + y*y) / 10.0f;
-                        int r = (int) (30 + 40 * dist);
-                        int g = (int) (120 + 60 * dist);
-                        int b = (int) (240 - 40 * dist);
-                        int a = (int) (255 * (1.0f - dist * 0.12f));
-                        // Contorno del cuerpo más definido
-                        if (dist > 0.85f) {
-                            r = Math.max(0, r - 50);
-                            g = Math.max(0, g - 50);
-                            b = Math.max(0, b - 50);
+                        float dist = (float) Math.sqrt(x*x + y*y) / 11.0f;
+                        int r = (int) (50 + 40 * dist);
+                        int g = (int) (140 + 50 * dist);
+                        int b = (int) (220 - 30 * dist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
+                        // Contorno más definido en bordes
+                        if (dist > 0.88f) {
+                            r = Math.max(0, r - 55);
+                            g = Math.max(0, g - 55);
+                            b = Math.max(0, b - 55);
                         }
                         s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
                     }
                 }
             }
         }
-        // Pecho con placa de armadura (detalle central)
-        for (int y = -3; y <= 3; y++) {
-            for (int x = -5; x <= 5; x++) {
-                if (x*x + y*y <= 16) {
+        // Placa de pecho central (armadura más brillante)
+        for (int y = -3; y <= 4; y++) {
+            for (int x = -6; x <= 6; x++) {
+                if (x*x + y*y <= 20) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFF60A0FF;
+                        s.pixeles[px + py * lado] = 0xFF70B0FF;
                     }
                 }
             }
         }
-        // Brillo en el hombro izquierdo (reflejo de luz)
-        for (int y = -8; y <= -4; y++) {
-            for (int x = -9; x <= -6; x++) {
-                if (x*x + y*y <= 16) {
+        // Gemas en el centro del pecho
+        s.pixeles[cx + (cy)*lado] = 0xFFFFD700;
+        s.pixeles[cx + (cy-1)*lado] = 0xFFFFD700;
+        // Hombros con armadura (más anchos y definidos)
+        for (int y = -8; y <= -3; y++) {
+            for (int x = -12; x <= -9; x++) {
+                if (x*x + y*y <= 20) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFF90C0FF;
+                        s.pixeles[px + py * lado] = 0xFF4080D0;
+                    }
+                }
+            }
+            for (int x = 9; x <= 12; x++) {
+                if (x*x + y*y <= 20) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF4080D0;
                     }
                 }
             }
         }
-        // Brillo en el hombro derecho
-        for (int y = -8; y <= -4; y++) {
-            for (int x = 6; x <= 9; x++) {
-                if (x*x + y*y <= 16) {
+        // Brillo en hombros (reflejo de luz superior)
+        for (int y = -8; y <= -6; y++) {
+            s.pixeles[(cx-10) + (cy+y)*lado] = 0xFF90D0FF;
+            s.pixeles[(cx+10) + (cy+y)*lado] = 0xFF90D0FF;
+        }
+        // Remaches de armadura (puntos pequeños en el torso)
+        s.pixeles[(cx-7) + (cy-4)*lado] = 0xFFCCCCCC;
+        s.pixeles[(cx+7) + (cy-4)*lado] = 0xFFCCCCCC;
+        s.pixeles[(cx-7) + (cy+2)*lado] = 0xFFCCCCCC;
+        s.pixeles[(cx+7) + (cy+2)*lado] = 0xFFCCCCCC;
+
+        // ============ BRAZOS ============
+        // Brazo izquierdo (más delgado que el torso)
+        for (int y = -5; y <= 5; y++) {
+            for (int x = -13; x <= -10; x++) {
+                if (x*x + y*y <= 20) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFF90C0FF;
+                        s.pixeles[px + py * lado] = 0xFF6090E0;
                     }
                 }
             }
         }
-        
-        // --- BRAZOS (extendidos a los lados) ---
-        // Brazo izquierdo
+        // Guantelete izquierdo (mano con armadura)
         for (int y = -4; y <= 4; y++) {
-            for (int x = -11; x <= -8; x++) {
-                if (x*x + y*y <= 16) {
+            for (int x = -15; x <= -13; x++) {
+                if (Math.abs(x+14) <= 1 && Math.abs(y) <= 3) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFF80C0FF;
-                    }
-                }
-            }
-        }
-        // Mano izquierda
-        for (int y = -3; y <= 3; y++) {
-            for (int x = -13; x <= -11; x++) {
-                if (x*x + y*y <= 9) {
-                    int px = cx + x;
-                    int py = cy + y;
-                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFFFFD0A0;
+                        s.pixeles[px + py * lado] = 0xFF3060C0;
                     }
                 }
             }
         }
         // Brazo derecho
+        for (int y = -5; y <= 5; y++) {
+            for (int x = 10; x <= 13; x++) {
+                if (x*x + y*y <= 20) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF6090E0;
+                    }
+                }
+            }
+        }
+        // Guantelete derecho
         for (int y = -4; y <= 4; y++) {
-            for (int x = 8; x <= 11; x++) {
-                if (x*x + y*y <= 16) {
+            for (int x = 13; x <= 15; x++) {
+                if (Math.abs(x-14) <= 1 && Math.abs(y) <= 3) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFF80C0FF;
+                        s.pixeles[px + py * lado] = 0xFF3060C0;
                     }
                 }
             }
         }
-        // Mano derecha
-        for (int y = -3; y <= 3; y++) {
-            for (int x = 11; x <= 13; x++) {
-                if (x*x + y*y <= 9) {
+
+        // ============ CABEZA Y ROSTRO ============
+        // Cara con piel clara (círculo)
+        for (int y = -15; y <= -5; y++) {
+            for (int x = -8; x <= 8; x++) {
+                if (x*x + (y+8)*(y+8) <= 64) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFFFFD0A0;
-                    }
-                }
-            }
-        }
-        
-        // --- CABEZA (cara con piel clara y casco azul detallado) ---
-        for (int y = -16; y <= -6; y++) {
-            for (int x = -7; x <= 7; x++) {
-                if (x*x + (y+10)*(y+10) <= 49) {
-                    int px = cx + x;
-                    int py = cy + y;
-                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        float dist = (float) Math.sqrt(x*x + (y+10)*(y+10)) / 7.0f;
-                        int r = (int) (255 - 60 * dist);
-                        int g = (int) (220 - 60 * dist);
-                        int b = (int) (180 - 40 * dist);
-                        int a = (int) (255 * (1.0f - dist * 0.15f));
+                        float dist = (float) Math.sqrt(x*x + (y+8)*(y+8)) / 8.0f;
+                        int r = (int) (250 - 40 * dist);
+                        int g = (int) (215 - 40 * dist);
+                        int b = (int) (170 - 30 * dist);
+                        int a = (int) (255 * (1.0f - dist * 0.1f));
                         s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
                     }
                 }
             }
         }
-        // Mejillas sonrojadas (detalle de personalidad)
-        s.pixeles[(cx-5) + (cy-8)*lado] = 0xFFFFB0C0;
-        s.pixeles[(cx+5) + (cy-8)*lado] = 0xFFFFB0C0;
-        // Casco azul en la parte superior de la cabeza (más definido)
-        for (int y = -16; y <= -11; y++) {
-            for (int x = -7; x <= 7; x++) {
-                if (x*x + (y+10)*(y+10) <= 49) {
+        // Mejillas sonrojadas (personalidad)
+        s.pixeles[(cx-6) + (cy-7)*lado] = 0xFFFFB0C0;
+        s.pixeles[(cx+6) + (cy-7)*lado] = 0xFFFFB0C0;
+        // Casco metálico (parte superior y lados)
+        for (int y = -16; y <= -9; y++) {
+            for (int x = -8; x <= 8; x++) {
+                if (x*x + (y+9)*(y+9) <= 64) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
@@ -934,109 +963,129 @@ public final class Sprite {
                             int currR = (s.pixeles[idx] >> 16) & 0xFF;
                             int currG = (s.pixeles[idx] >> 8) & 0xFF;
                             int currB = s.pixeles[idx] & 0xFF;
-                            // Mezcla con azul casco más vibrante
-                            currR = (int) (currR * 0.3f + 40 * 0.7f);
-                            currG = (int) (currG * 0.3f + 100 * 0.7f);
-                            currB = (int) (currB * 0.3f + 180 * 0.7f);
+                            // Mezcla con azul metálico del casco
+                            currR = (int) (currR * 0.25f + 60 * 0.75f);
+                            currG = (int) (currG * 0.25f + 110 * 0.75f);
+                            currB = (int) (currB * 0.25f + 190 * 0.75f);
                             s.pixeles[idx] = (currA << 24) | (currR << 16) | (currG << 8) | currB;
                         }
                     }
                 }
+            }
+        }
+        // Cresta en la parte superior del casco
+        for (int x = cx-3; x <= cx+3; x++) {
+            if (x >= 0 && x < lado) {
+                s.pixeles[x + (cy-16)*lado] = 0xFFD4AF37; // Dorado
+                s.pixeles[x + (cy-17)*lado] = 0xFFD4AF37;
             }
         }
         // Brillo en el casco (reflejo de luz superior)
         for (int y = -15; y <= -13; y++) {
-            for (int x = -4; x <= 4; x++) {
-                if (x*x + (y+10)*(y+10) <= 25) {
+            for (int x = -5; x <= 5; x++) {
+                if (x*x + (y+9)*(y+9) <= 25) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFF80C0FF;
+                        s.pixeles[px + py * lado] = 0xFFA0D0FF;
                     }
                 }
             }
         }
-        // Visor del casco (negro oscuro con borde definido)
-        for (int y = -12; y <= -9; y++) {
-            for (int x = -6; x <= 6; x++) {
-                if (x*x + (y+10)*(y+10) <= 36) {
+        // Visor del casco (área oscura donde están los ojos)
+        for (int y = -11; y <= -8; y++) {
+            for (int x = -7; x <= 7; x++) {
+                if (x*x + (y+8)*(y+8) <= 36) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        s.pixeles[px + py * lado] = 0xFF0A0A1A;
+                        s.pixeles[px + py * lado] = 0xFF050510;
                     }
                 }
             }
         }
-        // Ojos (blancos brillantes con pupilas para más expresión)
-        s.pixeles[(cx-3) + (cy-11)*lado] = 0xFFEEEEFF;
-        s.pixeles[(cx+3) + (cy-11)*lado] = 0xFFEEEEFF;
-        s.pixeles[(cx-2) + (cy-11)*lado] = 0xFF111111;
-        s.pixeles[(cx+4) + (cy-11)*lado] = 0xFF111111;
-        // Pequeña sonrisa en la cara
-        s.pixeles[(cx-1) + (cy-7)*lado] = 0xFFDD8866;
-        s.pixeles[(cx+1) + (cy-7)*lado] = 0xFFDD8866;
-        
-        // Borde del cuerpo para definición sobre el fondo
-        for (int y = -11; y <= 9; y++) {
-            for (int x = -10; x <= 10; x++) {
-                if (x*x + y*y >= 72 && x*x + y*y <= 81) {
+        // Ojos expresivos (blancos brillantes con pupilas negras - CRUCIAL para personalidad)
+        s.pixeles[(cx-4) + (cy-9)*lado] = 0xFFEEEEFF; // Ojo izquierdo blanco
+        s.pixeles[(cx+4) + (cy-9)*lado] = 0xFFEEEEFF; // Ojo derecho blanco
+        s.pixeles[(cx-3) + (cy-9)*lado] = 0xFF111111; // Pupila izquierda
+        s.pixeles[(cx+5) + (cy-9)*lado] = 0xFF111111; // Pupila derecha
+        // Brillo en los ojos (reflejo de vida)
+        s.pixeles[(cx-3) + (cy-10)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx+6) + (cy-10)*lado] = 0xFFFFFFFF;
+        // Sonrisa segura en la cara
+        s.pixeles[(cx-1) + (cy-6)*lado] = 0xFFDD8866;
+        s.pixeles[(cx+1) + (cy-6)*lado] = 0xFFDD8866;
+
+        // ============ BORDE DE SILUETA ============
+        // Contorno oscuro para destacar sobre cualquier fondo
+        for (int y = -12; y <= 10; y++) {
+            for (int x = -12; x <= 12; x++) {
+                float dist2 = x*x + y*y;
+                if (dist2 >= 95 && dist2 <= 121) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
                         int idx = px + py * lado;
                         int currA = (s.pixeles[idx] >> 24) & 0xFF;
-                        if (currA > 50) {
-                            int currR = (s.pixeles[idx] >> 16) & 0xFF;
-                            int currG = (s.pixeles[idx] >> 8) & 0xFF;
-                            int currB = s.pixeles[idx] & 0xFF;
-                            currR = Math.max(0, currR - 40);
-                            currG = Math.max(0, currG - 40);
-                            currB = Math.max(0, currB - 40);
+                        if (currA > 60) {
+                            int currR = Math.max(0, (s.pixeles[idx] >> 16) & 0xFF - 50);
+                            int currG = Math.max(0, (s.pixeles[idx] >> 8) & 0xFF - 50);
+                            int currB = Math.max(0, s.pixeles[idx] & 0xFF - 50);
                             s.pixeles[idx] = (currA << 24) | (currR << 16) | (currG << 8) | currB;
                         }
                     }
                 }
             }
         }
-        
+
+        // ============ ATAQUE (espada) ============
         if (atacando) {
-            // Espada extendida hacia la derecha con gradiente
-            for (int y = -2; y <= 2; y++) {
-                for (int x = 10; x <= 20; x++) {
+            // Espada extendida hacia la derecha con gradiente metálico
+            for (int y = -3; y <= 3; y++) {
+                for (int x = 12; x <= 22; x++) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        float t = (x - 10) / 10.0f;
-                        int r = (int) (192 + 63 * t);
-                        int g = (int) (192 + 63 * t);
-                        int b = (int) (192 + 63 * t);
+                        float t = (x - 12) / 10.0f;
+                        int r = (int) (180 + 75 * t);
+                        int g = (int) (180 + 75 * t);
+                        int b = (int) (190 + 65 * t);
                         s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
                     }
                 }
             }
-            // Hoja de la espada más brillante
-            for (int y = -3; y <= 3; y++) {
-                for (int x = 18; x <= 24; x++) {
+            // Hoja de la espada más brillante (punta)
+            for (int y = -4; y <= 4; y++) {
+                for (int x = 20; x <= 26; x++) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
-                        float t = (x - 18) / 6.0f;
-                        int brillo = (int) (224 + 31 * (1 - t));
+                        float t = (x - 20) / 6.0f;
+                        int brillo = (int) (230 + 25 * (1 - t));
                         s.pixeles[px + py * lado] = 0xFF000000 | (brillo << 16) | (brillo << 8) | brillo;
                     }
                 }
             }
-            // Resplandor alrededor de la espada cargada
-            for (int y = -4; y <= 4; y++) {
-                for (int x = 22; x <= 26; x++) {
+            // Empuñadura de la espada (marrón oscuro)
+            for (int y = -2; y <= 2; y++) {
+                for (int x = 10; x <= 12; x++) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF4A3728;
+                    }
+                }
+            }
+            // Resplandor mágico alrededor de la espada
+            for (int y = -5; y <= 5; y++) {
+                for (int x = 24; x <= 28; x++) {
                     int px = cx + x;
                     int py = cy + y;
                     if (px >= 0 && px < lado && py >= 0 && py < lado) {
                         int idx = px + py * lado;
                         int currA = (s.pixeles[idx] >> 24) & 0xFF;
                         if (currA > 0) {
-                            s.pixeles[idx] = 0xFF4488FF | ((currA >> 1) << 24);
+                            s.pixeles[idx] = 0xFF50A0FF | ((currA >> 1) << 24);
                         }
                     }
                 }
@@ -1120,9 +1169,9 @@ public final class Sprite {
                 }
             }
         }
-        // Ojos más expresivos (blanco brillante con contorno definido)
-        for (int dy = -2; dy <= 1; dy++) {
-            for (int dx = -2; dx <= 1; dx++) {
+        // Ojos muy expresivos (blanco brillante con contorno definido y pupilas con reflejo)
+        for (int dy = -2; dy <= 2; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
                 if (Math.abs(dx) + Math.abs(dy) <= 2) {
                     int px = cx - 5 + dx;
                     int py = cy - 4 + dy;
@@ -1137,12 +1186,14 @@ public final class Sprite {
                 }
             }
         }
-        // Pupilas más definidas (pequeñas y centradas)
-        s.pixeles[(cx-4) + (cy-4)*lado] = 0xFF222222;
-        s.pixeles[(cx+6) + (cy-4)*lado] = 0xFF222222;
-        // Brillo en los ojos (reflejo de vida)
-        s.pixeles[(cx-3) + (cy-5)*lado] = 0xFFFFFFFF;
-        s.pixeles[(cx+7) + (cy-5)*lado] = 0xFFFFFFFF;
+        // Pupilas negras con brillo (ojos de slime vivos)
+        s.pixeles[(cx-4) + (cy-4)*lado] = 0xFF111111;
+        s.pixeles[(cx+6) + (cy-4)*lado] = 0xFF111111;
+        s.pixeles[(cx-3) + (cy-4)*lado] = 0xFFFFFFFF; // Reflejo ojo izquierdo
+        s.pixeles[(cx+7) + (cy-4)*lado] = 0xFFFFFFFF; // Reflejo ojo derecho
+        // Brillo adicional alrededor de los ojos (halo de vida)
+        s.pixeles[(cx-6) + (cy-5)*lado] = 0xFFEEEEEE;
+        s.pixeles[(cx+8) + (cy-5)*lado] = 0xFFEEEEEE;
         // Boca pequeña (sonrisa traviesa)
         for (int dx = -2; dx <= 2; dx++) {
             int bx = cx + dx;
@@ -1371,6 +1422,115 @@ public final class Sprite {
                 int alpha = (int) (255 * (1.0f - t));
                 if (alpha > 0) {
                     s.pixeles[x + y * lado] = (alpha << 24) | (cr << 16) | (cg << 8) | cb;
+                }
+            }
+        }
+        return s;
+    }
+
+    // ===== PARTÍCULAS AVANZADAS =====
+
+    /** Partícula de fuego: naranja brillante, centro más intenso, usada en jefe y lava. */
+    private static Sprite crearParticulaFuego(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+        float radioMax = lado / 2.0f;
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float dx = x - cx + 0.5f;
+                float dy = y - cy + 0.5f;
+                float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                float t = Math.min(1.0f, dist / radioMax);
+                t = t * t * t * (t * (t * 6 - 15) + 10);
+                // Fuego: centro amarillo brillante, bordes naranja-rojo oscuros
+                int r, g, b, a;
+                if (t < 0.3f) {
+                    r = 255; g = 255; b = 150; a = 220;
+                } else if (t < 0.6f) {
+                    r = 255; g = 140; b = 0; a = 180;
+                } else {
+                    r = 200; g = 50; b = 0; a = 100;
+                }
+                a = (int) (a * (1.0f - t));
+                if (a > 0) {
+                    s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        return s;
+    }
+
+    /** Partícula de humo: gris difuso, para explosiones y muerte. */
+    private static Sprite crearParticulaHumo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+        float radioMax = lado / 2.0f;
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float dx = x - cx + 0.5f;
+                float dy = y - cy + 0.5f;
+                float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                float t = Math.min(1.0f, dist / radioMax);
+                t = t * t * t * (t * (t * 6 - 15) + 10);
+                // Humo: gris oscuro con bordes muy difusos
+                int gris = 120;
+                int a = (int) (100 * (1.0f - t));
+                if (a > 0) {
+                    s.pixeles[x + y * lado] = (a << 24) | (gris << 16) | (gris << 8) | gris;
+                }
+            }
+        }
+        return s;
+    }
+
+    /** Partícula de magia: púrpura brillante, para ataques y jefe. */
+    private static Sprite crearParticulaMagia(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+        float radioMax = lado / 2.0f;
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float dx = x - cx + 0.5f;
+                float dy = y - cy + 0.5f;
+                float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                float t = Math.min(1.0f, dist / radioMax);
+                t = t * t * t * (t * (t * 6 - 15) + 10);
+                // Magia: púrpura brillante con destello azul
+                int r = 170; int g = 0; int b = 255;
+                int a = (int) (160 * (1.0f - t));
+                if (a > 0) {
+                    s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        return s;
+    }
+
+    /** Partícula de sangre: rojo oscuro, para daño y muerte. */
+    private static Sprite crearParticulaSangre(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+        float radioMax = lado / 2.0f;
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                float dx = x - cx + 0.5f;
+                float dy = y - cy + 0.5f;
+                float dist = (float) Math.sqrt(dx * dx + dy * dy);
+                float t = Math.min(1.0f, dist / radioMax);
+                t = t * t * t * (t * (t * 6 - 15) + 10);
+                // Sangre: rojo oscuro profundo
+                int r = 100; int g = 0; int b = 0;
+                int a = (int) (140 * (1.0f - t));
+                if (a > 0) {
+                    s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
                 }
             }
         }

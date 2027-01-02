@@ -306,6 +306,8 @@ public class Enemigo extends Entidad {
             OndasImpacto.ondaJefe(jcx, jcy);
             if (emisorParticulas != null) {
                 emisorParticulas.emitirOndaParticulas((float) jcx, (float) jcy, 30);
+                // Partículas de fuego adicionales para efecto de transición de fase
+                emisorParticulas.emitirFuego((float) jcx, (float) jcy, 25);
             }
             Pantalla pantalla = Juego.getPantalla();
             if (pantalla != null) pantalla.activarShake(20, 12f);

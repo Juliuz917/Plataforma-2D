@@ -319,7 +319,12 @@ public class Jugador extends Entidad {
         if (emisorParticulas != null) {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
-            emisorParticulas.emitirImpacto((float)cx, (float)cy, particulas);
+            if (cargado) {
+                // Ataque cargado: partículas de magia púrpura
+                emisorParticulas.emitirMagia((float)cx, (float)cy, particulas);
+            } else {
+                emisorParticulas.emitirImpacto((float)cx, (float)cy, particulas);
+            }
         } else if (nivelRef != null) {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
@@ -571,11 +576,13 @@ public class Jugador extends Entidad {
         ProgresionSistema.registrarDanoRecibidoEnOleada(dañoFinal);
         tickInvencibilidad = DURACION_INVENCIBILIDAD;
 
-        // Generar partículas de daño (rojas) usando el pool
+        // Generar partículas de daño (rojas) y sangre usando el pool
         if (emisorParticulas != null) {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
             emisorParticulas.emitirDañoJugador((float)cx, (float)cy, 8);
+            // Partículas de sangre para efecto más realista
+            emisorParticulas.emitirSangre((float)cx, (float)cy, 6);
         } else if (nivelRef != null) {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
