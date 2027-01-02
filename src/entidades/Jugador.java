@@ -62,6 +62,11 @@ public class Jugador extends Entidad {
     private int tickFlashDanio = 0;
     private final int DURACION_FLASH_DANIO = 6;
 
+    // Knockback al recibir daño (empuje lejos de la fuente del golpe)
+    private double knockbackX = 0, knockbackY = 0;
+    private int tickKnockback = 0;
+    private final int DURACION_KNOCKBACK = 10; // frames de knockback
+
     // Dash
     private int tickDash = 0;
     private final int COOLDOWN_DASH = 90; // 1.5 segundos
@@ -183,6 +188,19 @@ public class Jugador extends Entidad {
 
         x += dx;
         y += dy;
+
+        // --- Knockback: empuje lejos de la fuente del golpe (prioridad sobre movimiento) ---
+        if (tickKnockback > 0) {
+            tickKnockback--;
+            x += knockbackX;
+            y += knockbackY;
+            knockbackX *= 0.85; // Fricción del knockback
+            knockbackY *= 0.85;
+            if (tickKnockback == 0) {
+                knockbackX = 0;
+                knockbackY = 0;
+            }
+        }
 
         // --- Cooldown de ataque ---
         if (tickAtaque > 0) {
@@ -508,6 +526,16 @@ public class Jugador extends Entidad {
     }
 
     public void recibirDanio(int cantidad) {
+        recibirDanio(cantidad, 0, -1);
+    }
+
+    /**
+     * Recibe daño con knockback basado en la dirección de la fuente del golpe.
+     * @param cantidad Daño a recibir
+     * @param dirX Dirección X de la fuente del golpe (-1 a 1)
+     * @param dirY Dirección Y de la fuente del golpe (-1 a 1)
+     */
+    public void recibirDanio(int cantidad, double dirX, double dirY) {
         if (tickInvencibilidad > 0) return; // Ignorar daño durante invencibilidad
         // Feedback de impacto recibido: squash + breve hit-stop
         squash = 1f;
@@ -522,6 +550,13 @@ public class Jugador extends Entidad {
         vida -= dañoFinal;
         if (vida < 0) vida = 0;
         tickFlashDanio = DURACION_FLASH_DANIO; // Flash blanco al recibir daño
+
+        // Knockback: empujar al jugador lejos de la fuente del golpe
+        int fuerzaKnockback = 5;
+        knockbackX = -dirX * fuerzaKnockback;
+        knockbackY = -dirY * fuerzaKnockback;
+        tickKnockback = DURACION_KNOCKBACK;
+
         NumerosDanio.agregarJugador(x + ancho / 2.0, y - 2, dañoFinal);
         OndasImpacto.agregar(x + ancho / 2.0, y + alto / 2.0, 8, 42, 16, 0xFFFF5566, 2);
         if (emisorParticulas != null) {

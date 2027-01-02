@@ -62,6 +62,9 @@ public class Nivel {
     private final int TICKS_ENTRE_SPAWN = 120; // 2 segundos a 60 FPS
     private boolean oleadaActiva = false;
     private boolean jefeGeneradoOleada = false;
+    // Gap/respiro entre oleadas (diseño: el espacio entre oleadas no es tiempo muerto)
+    private int tickGapEntreOleadas = 0;
+    private final int TICKS_GAP_ENTRE_OLEADAS = 180; // 3 segundos de respiro
 
     // Spawn de power-ups (aparecen aleatoriamente)
     private int tickSpawnPowerUp = 0;
@@ -360,13 +363,23 @@ public class Nivel {
                 if (enemigos.size() >= enemigosMaximosOleada) {
                     ProgresionSistema.alCompletarOleada(oleadaActual);
                     oleadaActiva = false;
-                    System.out.println("Oleada " + oleadaActual + " completa. Enemigos activos: " + enemigos.size());
+                    // Iniciar gap/respiro antes de la siguiente oleada
+                    tickGapEntreOleadas = TICKS_GAP_ENTRE_OLEADAS;
+                    System.out.println("Oleada " + oleadaActual + " completa. Respiro antes de la siguiente.");
                 }
             }
         }
 
-        // Si no hay enemigos y no hay oleada activa, iniciar siguiente
-        if (!oleadaActiva && enemigos.isEmpty()) {
+        // Gap/respiro entre oleadas: no spawnear durante este tiempo
+        if (tickGapEntreOleadas > 0) {
+            tickGapEntreOleadas--;
+            if (tickGapEntreOleadas == 0 && enemigos.isEmpty()) {
+                iniciarOleada(oleadaActual + 1);
+            }
+        }
+
+        // Si no hay enemigos, no hay oleada activa y no hay gap, iniciar siguiente
+        if (!oleadaActiva && enemigos.isEmpty() && tickGapEntreOleadas == 0) {
             iniciarOleada(oleadaActual + 1);
         }
 
