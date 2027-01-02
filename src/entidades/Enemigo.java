@@ -44,6 +44,9 @@ public class Enemigo extends Entidad {
         BERSERKER(50, 15, 45, 1.8, 0x8B0000, false),     // Berserker, rápido y alto daño
         INVOCADOR(35, 8, 40, 0.9, 0x4B0082, false),      // Invocador, invoca séquitos de slimes
         TANQUE_PESADO(120, 8, 50, 0.5, 0x444444, false), // Tanque pesado, mucha vida, lento
+        ESQUELETO(35, 12, 45, 1.1, 0xFFFFFF, false),     // Esqueleto: huesos, ataque a distancia, delgado
+        ZOMBIE(70, 10, 35, 0.7, 0x88AA44, false),        // Zombie: lenta, mucha vida, resistente
+        MURCIELAGO(25, 8, 30, 1.6, 0x442244, false),      // Murciélago: volador, rápido, atraviesa paredes
         JEFE(300, 25, 200, 1.2, 0xAA00AA, true);       // Jefe final con múltiples fases
 
         public final int vida;
@@ -74,6 +77,8 @@ public class Enemigo extends Entidad {
     private boolean puedeAtravesarParedes = false; // ESPECTRO puede atravesar paredes
     private boolean seCuraEnCesped = false; // SILVANO se cura en césped
     private int tickCuracion = 0; // Cooldown de curación para SILVANO
+    private boolean puedeVolar = false; // MURCIELAGO puede volar sobre paredes y obstáculos
+    private boolean ataqueADistancia = false; // ESQUELETO puede disparar proyectiles
 
     // Estado de movimiento suave
     private double velX = 0, velY = 0;
@@ -111,6 +116,8 @@ public class Enemigo extends Entidad {
         // Habilidades especiales por tipo
         this.puedeAtravesarParedes = (tipo == TipoEnemigo.ESPECTRO);
         this.seCuraEnCesped = (tipo == TipoEnemigo.SILVANO);
+        this.puedeVolar = (tipo == TipoEnemigo.MURCIELAGO);
+        this.ataqueADistancia = (tipo == TipoEnemigo.ESQUELETO);
 
         // Asignar animación de sprite según tipo de enemigo
         this.animacion = crearAnimacionEnemigo(tipo, sprite);
@@ -419,6 +426,15 @@ public class Enemigo extends Entidad {
             case TANQUE_PESADO:
                 // Tanque pesado, muy lento
                 return Sprite.crearAnimacionSlime(sprite, 15, true);
+            case ESQUELETO:
+                // Esqueleto: movimiento huesudo, animación marcada
+                return Sprite.crearAnimacionSlime(sprite, 10, true);
+            case ZOMBIE:
+                // Zombie: lento y pesado, animación más lenta
+                return Sprite.crearAnimacionSlime(sprite, 14, true);
+            case MURCIELAGO:
+                // Murciélago: aleteo rápido y nervioso
+                return Sprite.crearAnimacionSlime(sprite, 5, true);
             case ARQUERO:
             case EXPLOSIVO:
             case VENENOSO:
@@ -669,6 +685,7 @@ public class Enemigo extends Entidad {
     public void resetearCooldownDisparo() { tickCooldownDisparo = 90; } // 1.5 segundos a 60 FPS
     public int getFaseActual() { return faseActual; }
     public boolean atraviesaParedes() { return puedeAtravesarParedes; }
+    public boolean puedeVolar() { return puedeVolar; }
 
     @Override
     public void construirRenderState(RenderState rs, Pantalla pantalla) {

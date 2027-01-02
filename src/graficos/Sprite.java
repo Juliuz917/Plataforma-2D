@@ -84,6 +84,9 @@ public final class Sprite {
     public static Sprite enemigoBerserker; // Berserker (rápido, alto daño)
     public static Sprite enemigoInvocador; // Invocador (invoca séquitos)
     public static Sprite enemigoTanquePesado; // Tanque pesado (mucha vida, lento)
+    public static Sprite enemigoEsqueleto;    // Esqueleto: huesos, delgado, ataque a distancia
+    public static Sprite enemigoZombie;       // Zombie: piel verde, lento, mucha vida
+    public static Sprite enemigoMurcielago;   // Murciélago: volador, rápido, atraviesa paredes
     public static Sprite corazon;
     public static Sprite moneda;
     public static Sprite xpOrb;
@@ -159,6 +162,9 @@ public final class Sprite {
         enemigoBerserker = crearEnemigoBerserker(32, 0x8B0000); // Berserker rojo oscuro, rápido y peligroso
         enemigoInvocador = crearEnemigoInvocador(32, 0x4B0082); // Invocador índigo, invoca séquitos
         enemigoTanquePesado = crearEnemigoTanquePesado(32, 0x444444); // Tanque pesado gris, mucha vida lento
+        enemigoEsqueleto = crearEsqueleto(32, 0xFFFFFF); // Esqueleto: huesos blancos, delgado
+        enemigoZombie = crearZombie(32, 0x88AA44); // Zombie: piel verde, lento, resistente
+        enemigoMurcielago = crearMurcielago(32, 0x442244); // Murciélago: volador, púrpura oscuro
         flechaProyectil = crearFlechaProyectil(8, 0xFF5500); // Flecha naranja para arquero
         proyectilJefe = crearParticula(8, 0x00DFFF); // Orbe cyan compacto, acorde con su hitbox
         corazon = crearCorazon(32);
@@ -2382,6 +2388,377 @@ public final class Sprite {
         // Remaches de armadura (puntos pequeños)
         s.pixeles[(cx-6) + (cy-1)*lado] = 0xFF666666;
         s.pixeles[(cx+6) + (cy-1)*lado] = 0xFF666666;
+        return s;
+    }
+
+    /**
+     * Crea un esqueleto: huesos blancos, delgado y angular, con ojos negros huecos.
+     * Diseño: silueta delgada, costillas visibles, cráneo con ojos oscuros.
+     */
+    private static Sprite crearEsqueleto(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Cráneo (círculo blanco hueso)
+        for (int y = -10; y <= -2; y++) {
+            for (int x = -7; x <= 7; x++) {
+                if (x*x + (y+6)*(y+6) <= 49) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + (y+6)*(y+6)) / 7.0f;
+                        int r = (int) (240 - 20 * dist);
+                        int g = (int) (240 - 20 * dist);
+                        int b = (int) (230 - 20 * dist);
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Ojos negros huecos del cráneo
+        s.pixeles[(cx-3) + (cy-5)*lado] = 0xFF111111;
+        s.pixeles[(cx+3) + (cy-5)*lado] = 0xFF111111;
+        s.pixeles[(cx-2) + (cy-5)*lado] = 0xFF000000;
+        s.pixeles[(cx+4) + (cy-5)*lado] = 0xFF000000;
+        // Nariz nasal (triángulo pequeño)
+        s.pixeles[cx + (cy-3)*lado] = 0xFF222222;
+
+        // Cuerpo (torso delgado, costillas)
+        for (int y = -2; y <= 8; y++) {
+            for (int x = -5; x <= 5; x++) {
+                if (x*x + (y-2)*(y-2) <= 25) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x + (y-2)*(y-2)) / 5.0f;
+                        int r = (int) (220 - 30 * dist);
+                        int g = (int) (220 - 30 * dist);
+                        int b = (int) (210 - 30 * dist);
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Costillas (líneas verticales en el torso)
+        for (int y = 0; y <= 6; y += 2) {
+            s.pixeles[(cx-3) + (cy+y)*lado] = 0xFFDDDDDD;
+            s.pixeles[(cx+3) + (cy+y)*lado] = 0xFFDDDDDD;
+        }
+
+        // Brazos delgados (huesos)
+        for (int y = -1; y <= 5; y++) {
+            for (int x = -7; x <= -5; x++) {
+                if (Math.abs(x+6) <= 1 && Math.abs(y-2) <= 3) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFFEEEEEE;
+                    }
+                }
+            }
+            for (int x = 5; x <= 7; x++) {
+                if (Math.abs(x-6) <= 1 && Math.abs(y-2) <= 3) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFFEEEEEE;
+                    }
+                }
+            }
+        }
+        // Manos (dedos pequeños)
+        s.pixeles[(cx-8) + (cy+3)*lado] = 0xFFDDDDDD;
+        s.pixeles[(cx+8) + (cy+3)*lado] = 0xFFDDDDDD;
+
+        // Piernas delgadas
+        for (int y = 8; y <= 14; y++) {
+            for (int x = -3; x <= -1; x++) {
+                if (Math.abs(x+2) <= 1) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFFDDDDDD;
+                    }
+                }
+            }
+            for (int x = 1; x <= 3; x++) {
+                if (Math.abs(x-2) <= 1) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFFDDDDDD;
+                    }
+                }
+            }
+        }
+        // Pies pequeños
+        for (int x = cx-4; x <= cx-2; x++) {
+            if (x >= 0 && x < lado) s.pixeles[x + (cy+14)*lado] = 0xFFCCCCCC;
+        }
+        for (int x = cx+2; x <= cx+4; x++) {
+            if (x >= 0 && x < lado) s.pixeles[x + (cy+14)*lado] = 0xFFCCCCCC;
+        }
+
+        // Espalda con columna vertebral (puntos oscuros)
+        for (int y = 0; y <= 8; y++) {
+            s.pixeles[cx + (cy+y)*lado] = 0xFF888888;
+        }
+
+        return s;
+    }
+
+    /**
+     * Crea un zombie: piel verde/gris, heridas oscuras, aspecto putrefacto, lento.
+     * Diseño: cuerpo más ancho, hombros caídos, heridas visibles.
+     */
+    private static Sprite crearZombie(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Cabeza (piel verde grisácea, forma ligeramente irregular)
+        for (int y = -11; y <= -1; y++) {
+            for (int x = -8; x <= 8; x++) {
+                if (x*x/(64.0f) + (y+5)*(y+5)/(36.0f) <= 1.0f) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x/(64.0f) + (y+5)*(y+5)/(36.0f));
+                        int r = (int) (130 - 30 * dist);
+                        int g = (int) (160 - 40 * dist);
+                        int b = (int) (60 - 20 * dist);
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Ojos hundidos y oscuros
+        s.pixeles[(cx-4) + (cy-6)*lado] = 0xFF222222;
+        s.pixeles[(cx+4) + (cy-6)*lado] = 0xFF222222;
+        s.pixeles[(cx-3) + (cy-6)*lado] = 0xFF000000;
+        s.pixeles[(cx+5) + (cy-6)*lado] = 0xFF000000;
+        // Boca abierta (herida)
+        for (int dx = -3; dx <= 3; dx++) {
+            int bx = cx + dx;
+            int by = cy + 1;
+            if (bx >= 0 && bx < lado && by >= 0 && by < lado) {
+                s.pixeles[bx + by*lado] = 0xFF442222;
+            }
+        }
+
+        // Cuerpo (más ancho, hombros caídos, piel putrefacta)
+        for (int y = -1; y <= 9; y++) {
+            for (int x = -10; x <= 10; x++) {
+                if (x*x/(100.0f) + (y-3)*(y-3)/(49.0f) <= 1.0f) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x/(100.0f) + (y-3)*(y-3)/(49.0f));
+                        int r = (int) (110 - 25 * dist);
+                        int g = (int) (150 - 35 * dist);
+                        int b = (int) (50 - 15 * dist);
+                        // Manchas de podredumbre (más oscuras)
+                        if ((x + y * 7) % 11 == 0 && dist > 0.3f) {
+                            r = Math.max(0, r - 50);
+                            g = Math.max(0, g - 40);
+                            b = Math.max(0, b - 30);
+                        }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Herida en el pecho (zona más oscura y roja)
+        for (int y = 1; y <= 4; y++) {
+            for (int x = -2; x <= 2; x++) {
+                if (x*x + y*y <= 8) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF662222;
+                    }
+                }
+            }
+        }
+
+        // Brazos caídos y desgarros
+        for (int y = 0; y <= 6; y++) {
+            for (int x = -12; x <= -9; x++) {
+                if (Math.abs(x+10) <= 1) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF100;
+                    }
+                }
+            }
+            for (int x = 9; x <= 12; x++) {
+                if (Math.abs(x-10) <= 1) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF100;
+                    }
+                }
+            }
+        }
+        // Manos (dedos cortos y gruesos)
+        s.pixeles[(cx-13) + (cy+5)*lado] = 0xFF998844;
+        s.pixeles[(cx+13) + (cy+5)*lado] = 0xFF998844;
+
+        // Piernas (más cortas y gruesas)
+        for (int y = 9; y <= 15; y++) {
+            for (int x = -4; x <= -2; x++) {
+                if (Math.abs(x+3) <= 1) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF998844;
+                    }
+                }
+            }
+            for (int x = 2; x <= 4; x++) {
+                if (Math.abs(x-3) <= 1) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF998844;
+                    }
+                }
+            }
+        }
+        // Pies grandes y planos
+        for (int x = cx-5; x <= cx-2; x++) {
+            if (x >= 0 && x < lado) s.pixeles[x + (cy+15)*lado] = 0xFF665533;
+        }
+        for (int x = cx+2; x <= cx+5; x++) {
+            if (x >= 0 && x < lado) s.pixeles[x + (cy+15)*lado] = 0xFF665533;
+        }
+
+        return s;
+    }
+
+    /**
+     * Crea un murciélago: volador, pequeño, alas extendidas, orejas puntiagudas.
+     * Diseño: cuerpo pequeño, alas grandes, color púrpura oscuro.
+     */
+    private static Sprite crearMurcielago(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Cuerpo pequeño y ovalado
+        for (int y = -6; y <= 6; y++) {
+            for (int x = -4; x <= 4; x++) {
+                if (x*x/(16.0f) + y*y/(36.0f) <= 1.0f) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x*x/(16.0f) + y*y/(36.0f));
+                        int cr = (color >> 16) & 0xFF;
+                        int cg = (color >> 8) & 0xFF;
+                        int cb = color & 0xFF;
+                        int br = Math.max(0, cr - 40);
+                        int bg = Math.max(0, cg - 40);
+                        int bb = Math.max(0, cb - 40);
+                        float smoothDist = dist * dist * (3.0f - 2.0f * dist);
+                        int r = (int) (cr + (br - cr) * smoothDist);
+                        int g = (int) (cg + (bg - cg) * smoothDist);
+                        int b = (int) (cb + (bb - cb) * smoothDist);
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Cabeza con orejas puntiagudas
+        for (int y = -10; y <= -4; y++) {
+            for (int x = -5; x <= 5; x++) {
+                if (x*x/(25.0f) + (y+5)*(y+5)/(16.0f) <= 1.0f) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF221122;
+                    }
+                }
+            }
+        }
+        // Orejas puntiagudas
+        for (int y = -12; y <= -8; y++) {
+            for (int x = -6; x <= -3; x++) {
+                if (Math.abs(x+4) + Math.abs(y+9) <= 4) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF332233;
+                    }
+                }
+            }
+            for (int x = 3; x <= 6; x++) {
+                if (Math.abs(x-4) + Math.abs(y+9) <= 4) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF332233;
+                    }
+                }
+            }
+        }
+        // Ojos pequeños y brillantes (rojos)
+        s.pixeles[(cx-2) + (cy-7)*lado] = 0xFFFF0000;
+        s.pixeles[(cx+2) + (cy-7)*lado] = 0xFFFF0000;
+        s.pixeles[(cx-1) + (cy-7)*lado] = 0xFFFF4444;
+        s.pixeles[(cx+3) + (cy-7)*lado] = 0xFFFF4444;
+
+        // Alas extendidas (grandes y membranosas)
+        // Ala izquierda
+        for (int y = -2; y <= 4; y++) {
+            for (int x = -14; x <= -5; x++) {
+                if (x*x/(100.0f) + (y-1)*(y-1)/(16.0f) <= 1.0f) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF110A11;
+                    }
+                }
+            }
+        }
+        // Ala derecha
+        for (int y = -2; y <= 4; y++) {
+            for (int x = 5; x <= 14; x++) {
+                if (x*x/(100.0f) + (y-1)*(y-1)/(16.0f) <= 1.0f) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF110A11;
+                    }
+                }
+            }
+        }
+        // Huesos de las alas (líneas)
+        for (int i = 0; i <= 5; i++) {
+            int wx = cx - 8 + i;
+            int wy = cy - 1 + i;
+            if (wx >= 0 && wx < lado && wy >= 0 && wy < lado) {
+                s.pixeles[wx + wy*lado] = 0xFF332233;
+            }
+            wx = cx + 8 - i;
+            wy = cy - 1 + i;
+            if (wx >= 0 && wx < lado && wy >= 0 && wy < lado) {
+                s.pixeles[wx + wy*lado] = 0xFF332233;
+            }
+        }
+
+        // Pequeñas patas colgando
+        s.pixeles[(cx-3) + (cy+6)*lado] = 0xFF221122;
+        s.pixeles[(cx+3) + (cy+6)*lado] = 0xFF221122;
+
         return s;
     }
 

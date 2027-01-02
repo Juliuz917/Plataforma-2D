@@ -448,7 +448,7 @@ public class Nivel {
                 }
 
                 // ESPECTRO no colisiona con tiles (atraviesa paredes)
-                if (!(e instanceof Enemigo && ((Enemigo) e).atraviesaParedes())) {
+                if (!(e instanceof Enemigo && (((Enemigo) e).atraviesaParedes() || ((Enemigo) e).puedeVolar()))) {
                     resolverColisionTiles(e);
                 }
 
@@ -569,6 +569,9 @@ public class Nivel {
             case BERSERKER: spriteEnemigo = Sprite.enemigoBerserker; break;
             case INVOCADOR: spriteEnemigo = Sprite.enemigoInvocador; break;
             case TANQUE_PESADO: spriteEnemigo = Sprite.enemigoTanquePesado; break;
+            case ESQUELETO: spriteEnemigo = Sprite.enemigoEsqueleto; break;
+            case ZOMBIE: spriteEnemigo = Sprite.enemigoZombie; break;
+            case MURCIELAGO: spriteEnemigo = Sprite.enemigoMurcielago; break;
             case ARQUERO: spriteEnemigo = Sprite.enemigoRapido; break; // Usar sprite de rápido para arquero por ahora
             case SLIME_VERDE: default: spriteEnemigo = Sprite.enemigo; break;
         }
@@ -587,31 +590,38 @@ public class Nivel {
     private Enemigo.TipoEnemigo elegirTipoEnemigoOleada() {
         double tirada = random.nextDouble();
         if (oleadaActual >= 10) {
-            if (tirada < 0.06) return Enemigo.TipoEnemigo.VENENOSO;
-            if (tirada < 0.12) return Enemigo.TipoEnemigo.EXPLOSIVO;
-            if (tirada < 0.18) return Enemigo.TipoEnemigo.ESPECTRO;
-            if (tirada < 0.24) return Enemigo.TipoEnemigo.SILVANO;
-            if (tirada < 0.29) return Enemigo.TipoEnemigo.SLIME_DORADO;
-            if (tirada < 0.34) return Enemigo.TipoEnemigo.SLIME_GRIS;
-            if (tirada < 0.39) return Enemigo.TipoEnemigo.ARQUERO;
-            if (tirada < 0.44) return Enemigo.TipoEnemigo.BERSERKER;
-            if (tirada < 0.49) return Enemigo.TipoEnemigo.INVOCADOR;
-            if (tirada < 0.54) return Enemigo.TipoEnemigo.TANQUE_PESADO;
-            if (tirada < 0.64) return Enemigo.TipoEnemigo.SLIME_NEGRO;
-            if (tirada < 0.74) return Enemigo.TipoEnemigo.SLIME_AZUL;
-            if (tirada < 0.88) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            if (tirada < 0.03) return Enemigo.TipoEnemigo.MURCIELAGO;
+            if (tirada < 0.06) return Enemigo.TipoEnemigo.ESQUELETO;
+            if (tirada < 0.09) return Enemigo.TipoEnemigo.ZOMBIE;
+            if (tirada < 0.12) return Enemigo.TipoEnemigo.VENENOSO;
+            if (tirada < 0.18) return Enemigo.TipoEnemigo.EXPLOSIVO;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.ESPECTRO;
+            if (tirada < 0.30) return Enemigo.TipoEnemigo.SILVANO;
+            if (tirada < 0.36) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.42) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.48) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.54) return Enemigo.TipoEnemigo.BERSERKER;
+            if (tirada < 0.60) return Enemigo.TipoEnemigo.INVOCADOR;
+            if (tirada < 0.66) return Enemigo.TipoEnemigo.TANQUE_PESADO;
+            if (tirada < 0.74) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.84) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.94) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
         }
         if (oleadaActual >= 8) {
-            if (tirada < 0.05) return Enemigo.TipoEnemigo.SLIME_DORADO;
-            if (tirada < 0.15) return Enemigo.TipoEnemigo.SLIME_GRIS;
-            if (tirada < 0.25) return Enemigo.TipoEnemigo.ARQUERO;
-            if (tirada < 0.40) return Enemigo.TipoEnemigo.SLIME_NEGRO;
-            if (tirada < 0.55) return Enemigo.TipoEnemigo.SLIME_AZUL;
-            if (tirada < 0.80) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            if (tirada < 0.04) return Enemigo.TipoEnemigo.MURCIELAGO;
+            if (tirada < 0.08) return Enemigo.TipoEnemigo.ESQUELETO;
+            if (tirada < 0.12) return Enemigo.TipoEnemigo.ZOMBIE;
+            if (tirada < 0.16) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.34) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.46) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.60) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.84) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
         }
         if (oleadaActual >= 6) {
+            if (tirada < 0.06) return Enemigo.TipoEnemigo.MURCIELAGO; // Murciélago: volador, rápido
             if (tirada < 0.12) return Enemigo.TipoEnemigo.SLIME_GRIS;
             if (tirada < 0.24) return Enemigo.TipoEnemigo.ARQUERO;
             if (tirada < 0.42) return Enemigo.TipoEnemigo.SLIME_NEGRO;
@@ -620,12 +630,15 @@ public class Nivel {
             return Enemigo.TipoEnemigo.SLIME_VERDE;
         }
         if (oleadaActual >= 5) {
-            if (tirada < 0.20) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.08) return Enemigo.TipoEnemigo.ESQUELETO; // Esqueleto: ataque a distancia
+            if (tirada < 0.16) return Enemigo.TipoEnemigo.ZOMBIE;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.SLIME_NEGRO;
             if (tirada < 0.40) return Enemigo.TipoEnemigo.SLIME_AZUL;
             if (tirada < 0.70) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
         }
         if (oleadaActual >= 4) {
+            if (tirada < 0.10) return Enemigo.TipoEnemigo.ZOMBIE; // Zombie lento y resistente
             if (tirada < 0.25) return Enemigo.TipoEnemigo.SLIME_AZUL;
             if (tirada < 0.60) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
