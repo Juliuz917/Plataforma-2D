@@ -61,19 +61,19 @@ public class SistemaIluminacion {
     }
 
     /** Agrega una fuente de luz al sistema. */
-    public void agregarLuz(Luz luz) {
+    public synchronized void agregarLuz(Luz luz) {
         luces.add(luz);
         lightMapSucio = true;
     }
 
     /** Remueve una fuente de luz específica. */
-    public void removerLuz(Luz luz) {
+    public synchronized void removerLuz(Luz luz) {
         luces.remove(luz);
         lightMapSucio = true;
     }
 
     /** Limpia todas las luces. */
-    public void limpiarLuces() {
+    public synchronized void limpiarLuces() {
         luces.clear();
         lightMapSucio = true;
     }
@@ -140,8 +140,12 @@ public class SistemaIluminacion {
         g.setColor(new Color(r, gr, b, alphaBase));
         g.fillRect(0, 0, ancho, alto);
 
-        // Dibujar cada luz usando máscara pre-cachada
-        for (Luz luz : luces) {
+        // Dibujar cada luz usando máscara pre-cachada (copia defensiva para evitar ConcurrentModificationException)
+        Luz[] lucesCopia;
+        synchronized (luces) {
+            lucesCopia = luces.toArray(new Luz[0]);
+        }
+        for (Luz luz : lucesCopia) {
             if (!luz.activa || luz.radio <= 0) continue;
 
             int lr = (luz.color >> 16) & 0xFF;
@@ -198,7 +202,7 @@ public class SistemaIluminacion {
     }
 
     /** Agrega una luz puntual simple (método de conveniencia). */
-    public void addLuzPuntual(float x, float y, float radio, float intensidad, int color) {
+    public synchronized void addLuzPuntual(float x, float y, float radio, float intensidad, int color) {
         luces.add(new Luz(x, y, radio, intensidad, color));
         lightMapSucio = true;
     }

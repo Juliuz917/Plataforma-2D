@@ -25,20 +25,8 @@ public class EstadoMenu extends EstadoJuego {
         tickTitulo++;
         if (tickSeleccion < 1000) tickSeleccion++;
 
-        // Animación de brillo del título (pulsante)
-        if (brilloSubiendo) {
-            brilloTitulo += 0.03f;
-            if (brilloTitulo >= 1.0f) {
-                brilloTitulo = 1.0f;
-                brilloSubiendo = false;
-            }
-        } else {
-            brilloTitulo -= 0.03f;
-            if (brilloTitulo <= 0.3f) {
-                brilloTitulo = 0.3f;
-                brilloSubiendo = true;
-            }
-        }
+        // Animación de brillo del título (pulsante, senoidal suave)
+        brilloTitulo = 0.45f + 0.55f * (float) Math.sin(tickTitulo * 0.06f);
 
         boolean navegarArriba = teclado.arribaPresionado || teclado.wPresionado;
         boolean navegarAbajo = teclado.abajoPresionado || teclado.sPresionado;

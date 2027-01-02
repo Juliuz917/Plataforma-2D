@@ -347,10 +347,18 @@ public class EstadoJugando extends EstadoJuego {
 
         // ==================== PANEL INFERIOR DERECHO: CONTROLES ====================
         int panelCtlX = w - 276;
-        EstiloUI.panelAcento(rs, panelCtlX, panelInfY, 268, 62, EstiloUI.PANEL, EstiloUI.BORDE, 0xFF6A6A92);
-        EstiloUI.texto(rs, "WASD: MOVER    J: ATACAR", panelCtlX + 14, panelInfY + 11, EstiloUI.TEXTO_SUAVE, 1);
-        EstiloUI.texto(rs, "SHIFT: DASH    L: TALENTOS", panelCtlX + 14, panelInfY + 25, EstiloUI.TEXTO_SUAVE, 1);
-        EstiloUI.texto(rs, "T: TIENDA      ESC: PAUSA", panelCtlX + 14, panelInfY + 39, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.panelAcento(rs, panelCtlX, panelInfY, 268, 96, EstiloUI.PANEL, EstiloUI.BORDE, 0xFF6A6A92);
+        // Fila 1: Movimiento y ataque principal
+        EstiloUI.texto(rs, "WASD: MOVER   J: ATACAR   X: GIRATORIO", panelCtlX + 14, panelInfY + 11, EstiloUI.TEXTO_SUAVE, 1);
+        // Fila 2: Dash, interactuar, tienda
+        EstiloUI.texto(rs, "SHIFT: DASH   E: INTERACT   T: TIENDA", panelCtlX + 14, panelInfY + 25, EstiloUI.TEXTO_SUAVE, 1);
+        // Fila 3: Talentos, pausa, pantalla completa
+        EstiloUI.texto(rs, "L: TALENTOS   ESC: PAUSA   F11: PANTALLA", panelCtlX + 14, panelInfY + 39, EstiloUI.TEXTO_SUAVE, 1);
+        // Fila 4-5: Consejos rotativos del sistema de ayuda
+        int consejoIdx = (tickAnimHud / 300) % 2;
+        String[] consejos = {"CONSEJO: Ataque cargado = mantén J", "CONSEJO: Dash te hace invencible"};
+        EstiloUI.texto(rs, consejos[consejoIdx], panelCtlX + 14, panelInfY + 53, EstiloUI.TEXTO_APAGADO, 1);
+        EstiloUI.texto(rs, consejos[1 - consejoIdx], panelCtlX + 14, panelInfY + 67, EstiloUI.TEXTO_APAGADO, 1);
 
         // ==================== INDICADORES CENTRALES ====================
         int centroX = w / 2;

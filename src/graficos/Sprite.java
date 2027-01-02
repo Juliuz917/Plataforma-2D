@@ -804,8 +804,11 @@ public final class Sprite {
             }
         }
         // Detalle de suela de bota
-        for (int x = cx - 7; x <= cx + 7; x++) {
-            if (x >= 0 && x < lado) s.pixeles[x + (cy + 17) * lado] = 0xFF0F0F1E;
+        int suelaY = cy + 17;
+        if (suelaY >= 0 && suelaY < lado) {
+            for (int x = cx - 7; x <= cx + 7; x++) {
+                if (x >= 0 && x < lado) s.pixeles[x + suelaY * lado] = 0xFF0F0F1E;
+            }
         }
 
         // ============ CUERPO Y ARMADURA ============
@@ -974,10 +977,12 @@ public final class Sprite {
             }
         }
         // Cresta en la parte superior del casco
-        for (int x = cx-3; x <= cx+3; x++) {
+        int crestaY1 = cy - 16;
+        int crestaY2 = cy - 17;
+        for (int x = cx - 3; x <= cx + 3; x++) {
             if (x >= 0 && x < lado) {
-                s.pixeles[x + (cy-16)*lado] = 0xFFD4AF37; // Dorado
-                s.pixeles[x + (cy-17)*lado] = 0xFFD4AF37;
+                if (crestaY1 >= 0 && crestaY1 < lado) s.pixeles[x + crestaY1 * lado] = 0xFFD4AF37; // Dorado
+                if (crestaY2 >= 0 && crestaY2 < lado) s.pixeles[x + crestaY2 * lado] = 0xFFD4AF37;
             }
         }
         // Brillo en el casco (reflejo de luz superior)
