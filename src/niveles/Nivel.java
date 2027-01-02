@@ -59,7 +59,8 @@ public class Nivel {
     private int oleadaActual = 1;
     private int enemigosMaximosOleada = 5;
     private int tickSpawn = 0;
-    private final int TICKS_ENTRE_SPAWN = 120; // 2 segundos a 60 FPS
+    private final int TICKS_ENTRE_SPAWN = 120; // 2 segundos a 60 FPS (base)
+    private int ticksEntreSpawnEfectivo = TICKS_ENTRE_SPAWN; // se reduce con la oleada
     private boolean oleadaActiva = false;
     private boolean jefeGeneradoOleada = false;
     // Gap/respiro entre oleadas (diseño: el espacio entre oleadas no es tiempo muerto)
@@ -334,17 +335,23 @@ public class Nivel {
      */
     public void iniciarOleada(int numeroOleada) {
         this.oleadaActual = numeroOleada;
-        // Jefe cada 5 oleadas: más enemigos y más vida
+        // Curva de dificultad: escala salud, daño, spawn rate y enemy mix juntos
+        // (no solo salud, que es el error más común en rampas de dificultad)
         if (numeroOleada % 5 == 0) {
             this.enemigosMaximosOleada = 2 + numeroOleada; // Jefe + algunos séquitos
             System.out.println("=== OLEADA " + oleadaActual + " - ¡JEFE A LA VISTA! ===");
         } else {
-            this.enemigosMaximosOleada = 4 + numeroOleada * 3;
+            // Crecimiento más agresivo en oleadas altas
+            this.enemigosMaximosOleada = 4 + numeroOleada * 3 + Math.max(0, (numeroOleada - 5) * 2);
             System.out.println("=== OLEADA " + oleadaActual + " INICIADA ===");
         }
         this.tickSpawn = 0;
         this.jefeGeneradoOleada = false;
         this.oleadaActiva = true;
+
+        // Spawn más rápido en oleadas posteriores (mínimo 30 ticks = 0.5s)
+        int spawnReduccion = Math.min(numeroOleada * 8, 90);
+        this.ticksEntreSpawnEfectivo = Math.max(30, TICKS_ENTRE_SPAWN - spawnReduccion);
     }
 
     /**
@@ -357,7 +364,7 @@ public class Nivel {
         // --- Spawn de enemigos por oleada ---
         if (oleadaActiva && enemigos.size() < enemigosMaximosOleada) {
             tickSpawn++;
-            if (tickSpawn >= TICKS_ENTRE_SPAWN) {
+            if (tickSpawn >= ticksEntreSpawnEfectivo) {
                 tickSpawn = 0;
                 spawnEnemigoOleada();
                 if (enemigos.size() >= enemigosMaximosOleada) {
@@ -496,16 +503,20 @@ public class Nivel {
     }
 
     private void spawnEnemigoOleada() {
-        // Buscar posición alrededor del jugador (entre 8 y 15 tiles) para que los
-        // enemigos lleguen en pocos segundos en lugar de aparecer al otro lado del mapa.
+        // Spawn placement estratégico: donde aparecen los enemigos decide más de la
+        // dificultad que sus estadísticas. Evitar zonas predecibles y spawn kills.
         int intentos = 0;
         int x = 0, y = 0;
         boolean encontrado = false;
         double jugadorTx = jugador.getX() / LADO_TILE;
         double jugadorTy = jugador.getY() / LADO_TILE;
+        // Zona segura mínima: no spawnear demasiado cerca del jugador
+        double distanciaMinima = 6.0 + oleadaActual * 0.5; // crece con la oleada
+        // Distancia máxima de spawn: más lejos en oleadas altas (menos predecible)
+        double distanciaMaxima = 14.0 + oleadaActual * 0.5;
         while (intentos < 100 && !encontrado) {
             double angulo = random.nextDouble() * Math.PI * 2;
-            double distancia = 8.0 + random.nextDouble() * 7.0; // 8..15 tiles
+            double distancia = distanciaMinima + random.nextDouble() * (distanciaMaxima - distanciaMinima);
             int tx = (int) Math.round(jugadorTx + Math.cos(angulo) * distancia);
             int ty = (int) Math.round(jugadorTy + Math.sin(angulo) * distancia);
             // Envolver dentro del mapa manteniendo un margen de 2 tiles
@@ -516,7 +527,7 @@ public class Nivel {
             x = tx;
             y = ty;
             intentos++;
-            if (esTransitable(x, y) && distanciaAlJugador(x, y) >= 8) {
+            if (esTransitable(x, y) && distanciaAlJugador(x, y) >= distanciaMinima) {
                 encontrado = true;
             }
         }
@@ -527,7 +538,7 @@ public class Nivel {
                 y = random.nextInt(alto - 4) + 2;
                 intentos++;
                 if (intentos > 300) return;
-            } while (!esTransitable(x, y) || distanciaAlJugador(x, y) < 8);
+            } while (!esTransitable(x, y) || distanciaAlJugador(x, y) < distanciaMinima);
         }
 
         // Cada oleada de jefe genera un solo jefe; el resto son enemigos de apoyo.
