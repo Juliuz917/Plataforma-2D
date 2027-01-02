@@ -16,6 +16,7 @@ import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
 import graficos.HojaSprites;
+import graficos.Luz;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -89,6 +90,9 @@ public class Nivel {
     public static final int BIOMA_CRISTAL = 6;  // Suelo brillante, púrpura
     public static final int BIOMA_NIEBLA = 7;   // Niebla, reduce visibilidad
 
+    // Antorchas de iluminación dinámica (posición en píxeles del mundo)
+    private List<int[]> antorchas;
+
     // Sprites para tiles
     private Sprite spriteCesped;
     private Sprite spriteAgua;
@@ -110,6 +114,7 @@ public class Nivel {
         this.proyectiles = new ArrayList<>();
         this.arbustos = new ArrayList<>();
         this.biomas = new ArrayList<>();
+        this.antorchas = new ArrayList<>();
         this.objetosInteractivos = new ArrayList<>();
         this.random = new Random();
 
@@ -252,6 +257,29 @@ public class Nivel {
                     arbustos.add(new int[]{tx * LADO_TILE, ty * LADO_TILE, variante});
                 }
             }
+        }
+
+        // 9. Antorchas de iluminación dinámica (colocadas en muros y esquinas del mapa)
+        for (int i = 0; i < 12; i++) {
+            int tx = (int) Math.floorMod((long) i * 93856091, ancho);
+            int ty = (int) Math.floorMod(((long) i * 59349661) >> 6, alto);
+            // Colocar antorchas en muros del borde o en posiciones estratégicas
+            boolean enMuro = tiles[tx + ty * ancho] == TILE_MURO;
+            boolean enEsquina = (tx < 5 || tx >= ancho - 5 || ty < 5 || ty >= alto - 5);
+            boolean lejosCentro = Math.abs(tx - cx) > 10 || Math.abs(ty - cy) > 10;
+            if ((enMuro || enEsquina) && lejosCentro) {
+                antorchas.add(new int[]{tx * LADO_TILE + 16, ty * LADO_TILE + 16});
+            }
+        }
+        // Si no se generaron suficientes antorchas, agregar algunas en el borde del mapa
+        while (antorchas.size() < 6) {
+            int lado = random.nextInt(4);
+            int tx, ty;
+            if (lado == 0) { tx = 2; ty = random.nextInt(alto); }
+            else if (lado == 1) { tx = ancho - 3; ty = random.nextInt(alto); }
+            else if (lado == 2) { tx = random.nextInt(ancho); ty = 2; }
+            else { tx = random.nextInt(ancho); ty = alto - 3; }
+            antorchas.add(new int[]{tx * LADO_TILE + 16, ty * LADO_TILE + 16});
         }
     }
 
@@ -849,6 +877,18 @@ public class Nivel {
     }
 
     public void renderizar(graficos.Pantalla pantalla) {
+        // Registrar antorchas como luces dinámicas (se re-registran cada frame
+        // porque el light map se regenera y limpia las luces previas)
+        pantalla.getIluminacion().limpiarLuces();
+        for (int[] antorcha : antorchas) {
+            pantalla.getIluminacion().addLuzPuntual(
+                antorcha[0], antorcha[1],
+                100f,           // Radio de la luz en píxeles
+                0.8f,           // Intensidad
+                0xFFFFD700      // Color dorado/ámbar de antorcha
+            );
+        }
+
         // Renderizar tiles visibles con compensación de cámara y caché
         int camX = pantalla.obtenerCompensacionX();
         int camY = pantalla.obtenerCompensacionY();

@@ -239,8 +239,19 @@ public class EstadoJugando extends EstadoJuego {
     @Override
     public void construirRenderState(RenderState rs) {
         // Activar efectos de pantalla solo en el juego (no en menús)
-        rs.usarIluminacion = false;
+        rs.usarIluminacion = true;
         rs.usarPostProceso = true;
+
+        // Luz del jugador (sigue al jugador)
+        if (jugador != null && pantalla != null) {
+            pantalla.getIluminacion().addLuzPuntual(
+                (float) jugador.getX() + jugador.getAncho() / 2.0f,
+                (float) jugador.getY() + jugador.getAlto() / 2.0f,
+                80f,    // Radio más pequeño que antorchas
+                0.6f,   // Intensidad menor
+                0xFF00FFFF // Color cyan/azul para el jugador
+            );
+        }
 
         // Vignette dinámica según vida del jugador (más oscura con poca vida)
         if (jugador != null && pantalla != null) {
