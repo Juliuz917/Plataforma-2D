@@ -119,7 +119,10 @@ public final class Sprite {
             crearArbol(32),                    // 0: Roble base
             crearPino(32),                     // 1: Pino
             crearArbolSeco(32),                // 2: Seco/muerto
-            crearArbolOtonal(32)               // 3: Otoñal
+            crearArbolOtonal(32),              // 3: Otoñal
+            crearArbolInvernal(32),            // 4: Invernal/nevado
+            crearArbolSelva(32),               // 5: Selva/tropical
+            crearArbolCorrupto(32)             // 6: Corrupto/cristal
         };
         arbusto = crearArbusto(32);
         arbustoVariantes = new Sprite[]{
@@ -144,7 +147,7 @@ public final class Sprite {
         cespedProgramatico = cespedVariantes[0];
         cespedAtlas = crearAtlasCesped(cespedVariantes);
         sombraSprite = crearSombra(32);
-        estela = crearEstela(32, 0xFFFFFF);
+        estela = crearEstela(32, 0xFFFFEE); // Blanco cálido sutil
         jugador = crearJugador(32, false);
         jugadorAtacando = crearJugador(32, true);
         jugadorAtacandoDerecha = jugadorAtacando;
@@ -351,35 +354,103 @@ public final class Sprite {
         for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
         
         int cx = lado / 2;
-        // Tronco (abajo centro) con gradiente
+        Random rnd = new Random(0x9E3779B9);
+        
+        // ============ TRONCO DETALLADO ============
+        // Tronco principal con textura de corteza
         for (int y = lado - 10; y < lado; y++) {
             for (int x = cx - 3; x <= cx + 3; x++) {
                 if (x >= 0 && x < lado) {
                     float t = (y - (lado - 10)) / 10.0f;
-                    int r = (int) (139 + (100 - 139) * t);
-                    int g = (int) (69 + (40 - 69) * t);
-                    int b = (int) (19 + (10 - 19) * t);
+                    int baseR = 101, baseG = 67, baseB = 33;
+                    // Variación de textura de corteza
+                    int noise = ((x * 7 + y * 13) & 3) - 1;
+                    int r = Math.max(60, Math.min(140, baseR + noise * 15));
+                    int g = Math.max(40, Math.min(90, baseG + noise * 10));
+                    int b = Math.max(20, Math.min(50, baseB + noise * 8));
+                    // Raíces en la base
+                    if (y >= lado - 2 && Math.abs(x - cx) <= 4) {
+                        r = Math.max(60, r - 20); g = Math.max(40, g - 15); b = Math.max(20, b - 10);
+                    }
                     s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
                 }
             }
         }
-        // Copa con gradiente radial suave
-        for (int y = 2; y < lado - 10; y++) {
-            int radio = (lado - 12 - y) / 2 + 5;
-            for (int x = cx - radio; x <= cx + radio; x++) {
-                if (x >= 0 && x < lado) {
-                    int dist = (x - cx) * (x - cx) + (y - (lado - 12)) * (y - (lado - 12));
-                    if (dist <= radio * radio) {
-                        float t = (float) Math.sqrt(dist) / radio;
-                        int r = (int) (34 + (50 - 34) * t);
-                        int g = (int) (139 + (180 - 139) * t);
-                        int b = (int) (34 + (50 - 34) * t);
-                        int a = (int) (255 * (1.0f - t * 0.2f));
-                        s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+        
+        // Detalles de corteza (líneas verticales oscuras)
+        for (int y = lado - 10; y < lado - 1; y++) {
+            if ((y + cx) % 3 == 0) {
+                if (cx - 3 >= 0) s.pixeles[(cx - 3) + y * lado] = 0xFF5D3A1A;
+                if (cx + 3 < lado) s.pixeles[(cx + 3) + y * lado] = 0xFF5D3A1A;
+            }
+        }
+        
+        // ============ COPA ORGÁNICA (ROBLE) ============
+        // Múltiples capas de follaje para volumen
+        int[] capasCopa = {lado - 12, lado - 8, lado - 4}; // Alturas base de cada capa
+        int[] radiosCopa = {9, 7, 5};
+        int[][] coloresCopa = {
+            {34, 120, 34},   // Verde oscuro base
+            {50, 160, 50},   // Verde medio
+            {70, 200, 70}    // Verde claro (puntas)
+        };
+        
+        for (int capa = 0; capa < 3; capa++) {
+            int cy = capasCopa[capa];
+            int radio = radiosCopa[capa];
+            int cr = coloresCopa[capa][0], cg = coloresCopa[capa][1], cb = coloresCopa[capa][2];
+            
+            for (int y = -radio; y <= radio; y++) {
+                int radioY = (int) (radio * Math.sqrt(1.0 - (float)(y * y) / (radio * radio)));
+                for (int x = -radioY; x <= radioY; x++) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float dist = (float) Math.sqrt(x * x + y * y) / radio;
+                        // Noise orgánico para forma irregular
+                        float noise = (float) (Math.sin(x * 0.8 + y * 1.2) * 0.15 + Math.sin(x * 1.5 - y * 0.7) * 0.1);
+                        float edge = 1.0f - Math.min(1.0f, dist + noise);
+                        if (edge > 0.15f) {
+                            int r = (int) (cr * (0.7f + edge * 0.3f));
+                            int g = (int) (cg * (0.7f + edge * 0.3f));
+                            int b = (int) (cb * (0.7f + edge * 0.3f));
+                            int a = (int) (255 * (0.85f + edge * 0.15f));
+                            s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                        }
                     }
                 }
             }
         }
+        
+        // ============ REFLEJOS / BRILLOS SUPERIORES ============
+        for (int y = 3; y <= 8; y++) {
+            int anchoB = 8 - y / 2;
+            for (int x = -anchoB; x <= anchoB; x++) {
+                int px = cx + x;
+                int py = y;
+                if (px >= 0 && px < lado && py < lado && s.pixeles[px + py * lado] != 0) {
+                    int orig = s.pixeles[px + py * lado];
+                    int r = Math.min(255, ((orig >> 16) & 0xFF) + 40);
+                    int g = Math.min(255, ((orig >> 8) & 0xFF) + 50);
+                    int b = Math.min(255, (orig & 0xFF) + 30);
+                    s.pixeles[px + py * lado] = (orig & 0xFF000000) | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        
+        // ============ HOJAS INDIVIDUALES SOBRESALEN ============
+        for (int i = 0; i < 18; i++) {
+            int lx = cx + (int)(Math.sin(i * 1.7) * (8 + i % 4));
+            int ly = 4 + (int)(Math.cos(i * 2.3) * (6 + i % 3));
+            if (lx >= 1 && lx < lado - 1 && ly >= 1 && ly < lado - 10) {
+                int idx = lx + ly * lado;
+                if (s.pixeles[idx] != 0 || s.pixeles[idx + lado] != 0) {
+                    int color = (i % 3 == 0) ? 0xFF4CAF50 : (i % 3 == 1 ? 0xFF66BB6A : 0xFF81C784);
+                    s.pixeles[idx] = color;
+                }
+            }
+        }
+        
         return s;
     }
     
@@ -436,32 +507,56 @@ public final class Sprite {
         Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
         for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
         int cx = lado / 2;
-        // Tronco más delgado
+        
+        // ============ TRONCO PINO ============
         for (int y = lado - 8; y < lado; y++) {
             for (int x = cx - 2; x <= cx + 2; x++) {
                 if (x >= 0 && x < lado) {
                     float t = (y - (lado - 8)) / 8.0f;
-                    int r = (int) (101 + (60 - 101) * t);
-                    int g = (int) (67 + (30 - 67) * t);
-                    int b = (int) (33 + (15 - 33) * t);
+                    int r = (int) (80 + (50 - 80) * t);
+                    int g = (int) (50 + (30 - 50) * t);
+                    int b = (int) (25 + (10 - 25) * t);
+                    // Textura corteza
+                    if ((x + y) % 2 == 0) { r -= 10; g -= 8; b -= 5; }
                     s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
                 }
             }
         }
-        // Copa triangular (pino)
-        for (int y = 1; y < lado - 8; y++) {
-            int radio = (lado - 9 - y) / 2 + 3;
-            for (int x = cx - radio; x <= cx + radio; x++) {
-                if (x >= 0 && x < lado) {
-                    float t = (float) (radio - Math.abs(x - cx)) / radio;
-                    int r = (int) (0 + (20 - 0) * t);
-                    int g = (int) (80 + (120 - 80) * t);
-                    int b = (int) (0 + (20 - 0) * t);
-                    int a = (int) (255 * (0.7f + t * 0.3f));
-                    s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+        
+        // ============ COPA PINO (capas triangulares apiladas) ============
+        int[] niveles = {lado - 9, lado - 13, lado - 17, lado - 21, 2};
+        for (int nivel = 0; nivel < niveles.length; nivel++) {
+            int cy = niveles[nivel];
+            int radio = 8 - nivel * 2;
+            if (radio < 2) radio = 2;
+            float verde = 0.4f + nivel * 0.1f;
+            for (int y = -radio; y <= radio; y++) {
+                int anchoY = radio - Math.abs(y);
+                for (int x = -anchoY; x <= anchoY; x++) {
+                    int px = cx + x;
+                    int py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float distCentro = Math.abs(x) / (float) Math.max(1, anchoY);
+                        int r = (int) (10 + 20 * verde * (1 - distCentro));
+                        int g = (int) (60 + 80 * verde * (1 - distCentro * 0.7f));
+                        int b = (int) (10 + 15 * verde * (1 - distCentro));
+                        int a = (int) (255 * (0.7f + (1 - distCentro) * 0.3f));
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
                 }
             }
         }
+        
+        // Copete superior brillante
+        for (int y = 2; y <= 4; y++) {
+            for (int x = -2; x <= 2; x++) {
+                int px = cx + x, py = y;
+                if (px >= 0 && px < lado && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFF4CAF50;
+                }
+            }
+        }
+        
         return s;
     }
 
@@ -469,26 +564,44 @@ public final class Sprite {
         Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
         for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
         int cx = lado / 2;
-        // Tronco grisáceo
-        for (int y = lado - 10; y < lado; y++) {
-            for (int x = cx - 3; x <= cx + 3; x++) {
+        Random rnd = new Random(0xDEADBEEF);
+        
+        // ============ TRONCO MUERTO CON RAMAS ============
+        for (int y = lado - 12; y < lado; y++) {
+            for (int x = cx - 2; x <= cx + 2; x++) {
                 if (x >= 0 && x < lado) {
-                    int r = 120, g = 100, b = 80;
+                    int r = 90 + rnd.nextInt(20), g = 70 + rnd.nextInt(15), b = 50 + rnd.nextInt(10);
                     s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
                 }
             }
         }
-        // Pocas hojas marrones
-        for (int y = 3; y < lado - 10; y++) {
-            int radio = 4;
-            for (int x = cx - radio; x <= cx + radio; x++) {
-                if (x >= 0 && x < lado && Math.random() < 0.3) {
-                    int r = 139, g = 90, b = 43;
-                    int a = 180;
-                    s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+        
+        // Ramas principales (salpican hacia los lados)
+        int[][] ramas = {{-6, -2}, {6, -2}, {-5, -5}, {5, -5}, {-7, -8}, {7, -8}};
+        for (int[] r : ramas) {
+            int bx = cx + r[0], by = lado - 10 + r[1];
+            for (int i = 0; i < 3; i++) {
+                int px = bx + (rnd.nextInt(3) - 1), py = by + (rnd.nextInt(3) - 1);
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFF6B5540;
                 }
             }
         }
+        
+        // ============ POCAS HOJAS SECAS CAÉNTICAS ============
+        for (int i = 0; i < 25; i++) {
+            int lx = cx + (rnd.nextInt(15) - 7);
+            int ly = 4 + rnd.nextInt(lado - 16);
+            if (lx >= 1 && lx < lado - 1 && ly >= 1 && ly < lado - 10) {
+                int color = new int[]{0xFF8B6914, 0xFFCD853F, 0xFFDEB887, 0xFFA0522D}[rnd.nextInt(4)];
+                s.pixeles[lx + ly * lado] = color;
+            }
+        }
+        
+        // Hongos en el tronco
+        s.pixeles[(cx - 2) + (lado - 4) * lado] = 0xFF8B4513;
+        s.pixeles[(cx + 2) + (lado - 6) * lado] = 0xFFD2691E;
+        
         return s;
     }
 
@@ -496,7 +609,9 @@ public final class Sprite {
         Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
         for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
         int cx = lado / 2;
-        // Tronco
+        Random rnd = new Random(0xF1A11977);
+        
+        // ============ TRONCO OTOÑAL ============
         for (int y = lado - 10; y < lado; y++) {
             for (int x = cx - 3; x <= cx + 3; x++) {
                 if (x >= 0 && x < lado) {
@@ -508,7 +623,16 @@ public final class Sprite {
                 }
             }
         }
-        // Copa otoñal: naranja/rojo/amarillo
+        
+        // ============ COPA OTOÑAL MULTICOLOR ============
+        int[][] coloresOtono = {
+            {220, 120, 30},  // Naranja brillante
+            {200, 60, 20},   // Rojo ladrillo
+            {230, 180, 30},  // Amarillo dorado
+            {180, 90, 20},   // Rojo oscuro
+            {240, 150, 40}   // Ámbar
+        };
+        
         for (int y = 2; y < lado - 10; y++) {
             int radio = (lado - 12 - y) / 2 + 5;
             for (int x = cx - radio; x <= cx + radio; x++) {
@@ -516,17 +640,258 @@ public final class Sprite {
                     int dist = (x - cx) * (x - cx) + (y - (lado - 12)) * (y - (lado - 12));
                     if (dist <= radio * radio) {
                         float t = (float) Math.sqrt(dist) / radio;
-                        int colorIdx = (x + y * 7) % 3;
-                        int r, g, b;
-                        if (colorIdx == 0) { r = 200; g = 100; b = 30; } // Naranja
-                        else if (colorIdx == 1) { r = 180; g = 40; b = 20; } // Rojo
-                        else { r = 220; g = 180; b = 30; } // Amarillo
-                        int a = (int) (255 * (1.0f - t * 0.2f));
+                        // Patrón determinista pero variado
+                        int colorIdx = (x * 7 + y * 11 + 13) % coloresOtono.length;
+                        int[] c = coloresOtono[colorIdx];
+                        int r = (int) (c[0] * (1.0f - t * 0.25f));
+                        int g = (int) (c[1] * (1.0f - t * 0.3f));
+                        int b = (int) (c[2] * (1.0f - t * 0.35f));
+                        int a = (int) (255 * (1.0f - t * 0.15f));
                         s.pixeles[x + y * lado] = (a << 24) | (r << 16) | (g << 8) | b;
                     }
                 }
             }
         }
+        
+        // Hojas cayendo (partículas decorativas)
+        for (int i = 0; i < 12; i++) {
+            int lx = cx + (int)(Math.sin(i * 1.3) * (10 + i % 5));
+            int ly = (int)(Math.cos(i * 0.7) * 6 + lado - 14 - i);
+            if (lx >= 1 && lx < lado - 1 && ly >= 1 && ly < lado - 1) {
+                s.pixeles[lx + ly * lado] = coloresOtono[i % coloresOtono.length][0] << 16 | 
+                    coloresOtono[i % coloresOtono.length][1] << 8 | 
+                    coloresOtono[i % coloresOtono.length][2] | 0xFF000000;
+            }
+        }
+        
+        // Montículo de hojas en la base
+        for (int x = cx - 5; x <= cx + 5; x++) {
+            if (x >= 0 && x < lado) {
+                int py = lado - 2;
+                s.pixeles[x + py * lado] = 0xFFD2691E;
+                s.pixeles[x + (py - 1) * lado] = 0xFFCD853F;
+            }
+        }
+        
+        return s;
+    }
+
+    // ==================== NUEVAS VARIANTES DE ÁRBOLES ====================
+
+    /** Árbol invernal con nieve en las ramas */
+    private static Sprite crearArbolInvernal(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        
+        // Tronco oscuro
+        for (int y = lado - 10; y < lado; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                if (x >= 0 && x < lado) {
+                    s.pixeles[x + y * lado] = 0xFF3D2E25;
+                }
+            }
+        }
+        
+        // Copas con nieve (3 capas)
+        int[] capasCy = {lado - 12, lado - 8, lado - 4};
+        int[] capasRadio = {9, 7, 5};
+        int[][] capasColor = {
+            {230, 240, 255},  // Base blanca azulada
+            {255, 255, 255},   // Nieve pura
+            {200, 220, 255}    // Hielo en puntas
+        };
+        
+        for (int capa = 0; capa < 3; capa++) {
+            int cy = capasCy[capa];
+            int radio = capasRadio[capa];
+            int r = capasColor[capa][0], g = capasColor[capa][1], b = capasColor[capa][2];
+            for (int y = -radio; y <= radio; y++) {
+                int anchoY = (int) (radio * Math.sqrt(1.0 - (float)(y * y) / (radio * radio)));
+                for (int x = -anchoY; x <= anchoY; x++) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float noise = (float) (Math.sin(x * 0.9 + y * 1.1) * 0.1);
+                        double dist = Math.sqrt(x * x + y * y);
+                        float edge = 1.0f - Math.min(1.0f, (float)(dist / radio) + noise);
+                        if (edge > 0.2f) {
+                            int a = (int) (255 * (0.7f + edge * 0.3f));
+                            s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Carámbanos en las puntas
+        for (int i = 0; i < 10; i++) {
+            int ix = cx + (int)(Math.sin(i) * 8);
+            int iy = 3 + (int)(Math.cos(i * 1.5) * 5);
+            if (ix >= 0 && ix < lado && iy >= 0 && iy < lado) {
+                for (int k = 0; k < 3; k++) {
+                    int py = iy + k;
+                    if (py >= 0 && py < lado) s.pixeles[ix + py * lado] = 0xFFA0D0FF;
+                }
+            }
+        }
+        
+        // Montículo de nieve en base
+        for (int x = cx - 6; x <= cx + 6; x++) {
+            if (x >= 0 && x < lado) {
+                s.pixeles[x + (lado - 2) * lado] = 0xFFFFFFFF;
+                s.pixeles[x + (lado - 3) * lado] = 0xFFE8F0FE;
+            }
+        }
+        return s;
+    }
+
+    /** Árbol de selva: follaje denso, verde vibrante, enredaderas */
+    private static Sprite crearArbolSelva(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        Random rnd = new Random(0x1A161E);
+        
+        // Tronco grueso con musgo
+        for (int y = lado - 12; y < lado; y++) {
+            for (int x = cx - 4; x <= cx + 4; x++) {
+                if (x >= 0 && x < lado) {
+                    int baseR = 60, baseG = 40, baseB = 25;
+                    int r = baseR + ((x + y) % 3) * 15;
+                    int g = baseG + ((x * 2 + y) % 3) * 10;
+                    s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | (baseB << 8);
+                }
+            }
+        }
+        
+        // Musgo en tronco
+        s.pixeles[(cx - 3) + (lado - 6) * lado] = 0xFF4CAF50;
+        s.pixeles[(cx + 3) + (lado - 4) * lado] = 0xFF66BB6A;
+        
+        // Follaje denso multinivel (4 capas)
+        int[] selvaCy = {lado - 14, lado - 10, lado - 6, lado - 2};
+        int[] selvaRadio = {10, 8, 6, 4};
+        int[][] selvaColor = {
+            {20, 100, 20},
+            {40, 140, 30},
+            {60, 180, 40},
+            {80, 220, 60}
+        };
+        
+        for (int capa = 0; capa < 4; capa++) {
+            int cy = selvaCy[capa];
+            int radio = selvaRadio[capa];
+            int cr = selvaColor[capa][0], cg = selvaColor[capa][1], cb = selvaColor[capa][2];
+            for (int y = -radio; y <= radio; y++) {
+                int anchoY = (int) (radio * Math.sqrt(1.0 - (float)(y * y) / (radio * radio))) + 1;
+                for (int x = -anchoY; x <= anchoY; x++) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float noise = (float) (Math.sin(x * 0.7 + y * 1.3) * 0.2);
+                        double dist = Math.sqrt(x * x + y * y);
+                        float edge = 1.0f - Math.min(1.0f, (float)(dist / radio) + noise);
+                        if (edge > 0.1f) {
+                            int r = (int) (cr * (0.6f + edge * 0.4f));
+                            int g = (int) (cg * (0.6f + edge * 0.4f));
+                            int b = (int) (cb * (0.6f + edge * 0.4f));
+                            int a = (int) (255 * (0.9f + edge * 0.1f));
+                            s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Enredaderas colgando
+        for (int i = 0; i < 12; i++) {
+            int vx = cx + (int)(Math.sin(i * 0.8) * 11);
+            int vy = lado - 16 + i;
+            if (vx >= 0 && vx < lado && vy < lado) {
+                s.pixeles[vx + vy * lado] = 0xFF2E7D32;
+                if (vx + 1 < lado) s.pixeles[vx + 1 + vy * lado] = 0xFF4CAF50;
+            }
+        }
+        
+        // Flores tropicales brillantes
+        int[] flores = {0xFFFF5252, 0xFFFFD54F, 0xFFE040FB, 0xFF40C4FF};
+        for (int i = 0; i < 8; i++) {
+            int fx = cx + rnd.nextInt(14) - 7;
+            int fy = 4 + rnd.nextInt(lado - 18);
+            if (fx >= 1 && fx < lado - 1 && fy >= 0 && fy < lado - 10) {
+                s.pixeles[fx + fy * lado] = flores[rnd.nextInt(flores.length)];
+            }
+        }
+        
+        return s;
+    }
+
+    /** Árbol corrupto/cristal: para bioma cristal/pantano - tonos púrpura/verde enfermizo */
+    private static Sprite crearArbolCorrupto(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        Random rnd = new Random(0xC0FFEE1);
+        
+        // Tronco retorcido, oscuro con vetas púrpuras
+        for (int y = lado - 12; y < lado; y++) {
+            for (int x = cx - 3; x <= cx + 3; x++) {
+                if (x >= 0 && x < lado) {
+                    int r = 40, g = 20, b = 60;
+                    if ((x + y * 2) % 7 == 0) { r = 120; g = 0; b = 180; } // Veta corrupta
+                    s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+        
+        // Copa con cristales y tonos enfermizos (3 capas)
+        int[] cristalCy = {lado - 12, lado - 8, lado - 4};
+        int[] cristalRadio = {8, 6, 4};
+        int[][] cristalColor = {
+            {80, 20, 120},   // Púrpura oscuro
+            {120, 40, 180},  // Púrpura medio
+            {180, 100, 220}  // Púrpura claro/cristal
+        };
+        
+        for (int capa = 0; capa < 3; capa++) {
+            int cy = cristalCy[capa];
+            int radio = cristalRadio[capa];
+            int cr = cristalColor[capa][0], cg = cristalColor[capa][1], cb = cristalColor[capa][2];
+            // Forma más angular/cristalina (diamante)
+            for (int y = -radio; y <= radio; y++) {
+                for (int x = -radio; x <= radio; x++) {
+                    // Forma de diamante/cristal
+                    if (Math.abs(x) + Math.abs(y) <= radio + 1) {
+                        int px = cx + x, py = cy + y;
+                        if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                            float t = (Math.abs(x) + Math.abs(y)) / (float) radio;
+                            int r = (int) (cr * (1.0f - t * 0.4f));
+                            int g = (int) (cg * (1.0f - t * 0.5f));
+                            int b = (int) (cb * (1.0f - t * 0.3f));
+                            int a = (int) (255 * (0.7f + (1 - t) * 0.3f));
+                            s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Cristales sobresalientes brillantes
+        for (int i = 0; i < 15; i++) {
+            int cx2 = cx + (int)(Math.sin(i * 1.1) * 9);
+            int cy2 = 3 + (int)(Math.cos(i * 0.6) * 8);
+            if (cx2 >= 0 && cx2 < lado && cy2 >= 0 && cy2 < lado) {
+                int color = (i % 3 == 0) ? 0xFFE040FB : (i % 3 == 1 ? 0xFF00E5FF : 0xFFFFFFFF);
+                s.pixeles[cx2 + cy2 * lado] = color;
+            }
+        }
+        
+        // Partículas de esporas/corrupción en base
+        for (int x = cx - 5; x <= cx + 5; x++) {
+            if (x >= 0 && x < lado && rnd.nextBoolean()) {
+                s.pixeles[x + (lado - 2) * lado] = 0xFF8000FF;
+            }
+        }
+        
         return s;
     }
 

@@ -242,14 +242,19 @@ public class EstadoJugando extends EstadoJuego {
         rs.usarIluminacion = true;
         rs.usarPostProceso = true;
 
-        // Luz del jugador (sigue al jugador)
+        // Limpiar luces acumuladas del frame anterior ANTES de añadir nuevas
+        if (pantalla != null) {
+            pantalla.getIluminacion().limpiarLuces();
+        }
+
+        // Luz del jugador (sigue al jugador) - color blanco cálido, no cian
         if (jugador != null && pantalla != null) {
             pantalla.getIluminacion().addLuzPuntual(
                 (float) jugador.getX() + jugador.getAncho() / 2.0f,
                 (float) jugador.getY() + jugador.getAlto() / 2.0f,
                 80f,    // Radio más pequeño que antorchas
-                0.6f,   // Intensidad menor
-                0xFF00FFFF // Color cyan/azul para el jugador
+                0.5f,   // Intensidad reducida
+                0xFFF8E0 // Blanco cálido/ámbar suave en lugar de cian
             );
         }
 

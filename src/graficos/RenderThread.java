@@ -3,6 +3,8 @@ package graficos;
 import java.awt.*;
 import java.awt.image.BufferStrategy;
 import java.awt.RenderingHints;
+import java.awt.BufferCapabilities;
+import java.awt.ImageCapabilities;
 import java.util.ArrayDeque;
 import java.util.concurrent.locks.LockSupport;
 
@@ -17,6 +19,7 @@ public final class RenderThread implements Runnable {
     private static final long NS_POR_TICK = NS_POR_SEGUNDO / 60;
     private volatile long nsPorFrame;
     private final boolean interpolar;
+    private volatile boolean vsyncActivo = true;
     
     private final Juego.Juego juego;
     private final Pantalla pantalla;
@@ -66,6 +69,33 @@ public final class RenderThread implements Runnable {
         if (hz < 60) hz = 60;
         this.interpolar = hz > 65;
         this.nsPorFrame = NS_POR_SEGUNDO / (this.interpolar ? hz : 60);
+    }
+
+    /** Activa/desactiva VSync recreando BufferStrategy con las capacidades apropiadas. */
+    public void setVSync(boolean activar) {
+        this.vsyncActivo = activar;
+        if (canvas.isDisplayable()) {
+            synchronized (bufferStrategyLock) {
+                BufferStrategy anterior = canvas.getBufferStrategy();
+                if (anterior != null) anterior.dispose();
+                try {
+                    if (activar) {
+                        // BufferCapabilities con VSync (page flipping)
+                        BufferCapabilities caps = new BufferCapabilities(
+                            new ImageCapabilities(true),  // acelerado
+                            new ImageCapabilities(true),
+                            BufferCapabilities.FlipContents.BACKGROUND
+                        );
+                        canvas.createBufferStrategy(2, caps);
+                    } else {
+                        canvas.createBufferStrategy(3); // triple buffer sin VSync forzado
+                    }
+                } catch (AWTException e) {
+                    // Fallback si no soporta las capacidades
+                    canvas.createBufferStrategy(3);
+                }
+            }
+        }
     }
     
     public void iniciar() {

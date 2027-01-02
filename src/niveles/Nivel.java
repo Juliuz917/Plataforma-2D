@@ -875,6 +875,12 @@ public class Nivel {
         // TILE_ARBUSTO no es sólido: se puede caminar sobre él
         // TILE_ARENA y TILE_HIELO y TILE_BOSQUE no son sólidos: solo visuales
     }
+    
+    /** Verifica si un tile en coordenadas de mundo (píxeles) es sólido. */
+    public boolean esTileSolido(int tileX, int tileY) {
+        if (tileX < 0 || tileX >= ancho || tileY < 0 || tileY >= alto) return true; // Fuera = muro
+        return esSolido(tiles[tileX + tileY * ancho]);
+    }
 
     public void renderizar(graficos.Pantalla pantalla) {
         // Registrar antorchas como luces dinámicas (se re-registran cada frame

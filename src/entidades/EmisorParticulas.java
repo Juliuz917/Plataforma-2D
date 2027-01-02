@@ -3,11 +3,13 @@ package entidades;
 import graficos.Pantalla;
 import graficos.RenderState;
 import graficos.Sprite;
+import Juego.Juego;
 import java.awt.image.BufferedImage;
 
 /**
  * Emisor de partículas que usa un ParticlePool para evitar allocations.
  * Genera efectos de impacto, muerte, curación, subida de nivel, etc.
+ * Respeta la calidad de partículas configurada en opciones (BAJA/MEDIA/ALTA).
  */
 public class EmisorParticulas {
 
@@ -17,8 +19,24 @@ public class EmisorParticulas {
         this.pool = new ParticlePool(maxParticulas, spriteParticula);
     }
 
+    /** Multiplicador de cantidad según calidad: BAJA=0.3, MEDIA=0.6, ALTA=1.0 */
+    private float obtenerMultiplicadorCalidad() {
+        int calidad = Juego.getCalidadParticulas(); // 0=baja, 1=media, 2=alta
+        return switch (calidad) {
+            case 0 -> 0.3f;
+            case 1 -> 0.6f;
+            default -> 1.0f;
+        };
+    }
+
+    /** Aplica el multiplicador de calidad a una cantidad base. */
+    private int ajustarCantidad(int base) {
+        return Math.max(1, Math.round(base * obtenerMultiplicadorCalidad()));
+    }
+
     /** Efecto de impacto de ataque (partículas blancas pequeñas, rápido) */
     public void emitirImpacto(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 2.0f + (float) (Math.random() * 3.0f);
@@ -32,6 +50,7 @@ public class EmisorParticulas {
 
     /** Efecto de daño al jugador (partículas rojas, más lentas) */
     public void emitirDañoJugador(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 1.0f + (float) (Math.random() * 2.0f);
@@ -45,6 +64,7 @@ public class EmisorParticulas {
 
     /** Efecto de muerte de enemigo (partículas verdes/rojas, explosión) */
     public void emitirMuerteEnemigo(float x, float y, int tipoEnemigo, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 3.0f + (float) (Math.random() * 4.0f);
@@ -58,6 +78,7 @@ public class EmisorParticulas {
 
     /** Efecto de curación (partículas verdes, suben suavemente) */
     public void emitirCuración(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 0.5f + (float) (Math.random() * 1.5f);
@@ -71,6 +92,7 @@ public class EmisorParticulas {
 
     /** Efecto de moneda recogida (partículas doradas pequeñas, suben suavemente) */
     public void emitirMoneda(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 1.0f + (float) (Math.random() * 2.0f);
@@ -84,6 +106,7 @@ public class EmisorParticulas {
 
     /** Efecto de subida de nivel (partículas doradas, explosión grande) */
     public void emitirSubidaNivel(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 4.0f + (float) (Math.random() * 5.0f);
@@ -100,6 +123,7 @@ public class EmisorParticulas {
      * golpe (dirX, dirY), con algunas partículas despedidas hacia atrás.
      */
     public void emitirChispas(float x, float y, double dirX, double dirY, int cantidad, boolean critico) {
+        cantidad = ajustarCantidad(cantidad);
         double base = (dirX == 0 && dirY == 0)
             ? Math.random() * Math.PI * 2
             : Math.atan2(dirY, dirX);
@@ -122,6 +146,7 @@ public class EmisorParticulas {
 
     /** Explosión radial de partículas (cambio de fase de jefe, onda expansiva). */
     public void emitirOndaParticulas(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = (Math.PI * 2.0 * i) / Math.max(1, cantidad) + Math.random() * 0.3;
             float velocidad = 4.0f + (float)(Math.random() * 5.0f);
@@ -137,6 +162,7 @@ public class EmisorParticulas {
 
     /** Lluvia: partículas que caen hacia abajo rápido en un área rectangular. */
     public void emitirLluvia(float x, float y, float w, float h, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             float px = x + (float)(Math.random() * w);
             float py = y + (float)(Math.random() * h);
@@ -150,6 +176,7 @@ public class EmisorParticulas {
 
     /** Nieve: partículas que caen lento con oscilación lateral. */
     public void emitirNieve(float x, float y, float w, float h, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             float px = x + (float)(Math.random() * w);
             float py = y + (float)(Math.random() * h);
@@ -163,6 +190,7 @@ public class EmisorParticulas {
 
     /** Polvo: partículas que flotan aleatoriamente (desierto, cuevas). */
     public void emitirPolvo(float x, float y, float w, float h, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             float px = x + (float)(Math.random() * w);
             float py = y + (float)(Math.random() * h);
@@ -176,6 +204,7 @@ public class EmisorParticulas {
 
     /** Luciérnagas: partículas que se mueven lentamente con brillo (bosque, noche). */
     public void emitirLuciérnagas(float x, float y, float w, float h, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             float px = x + (float)(Math.random() * w);
             float py = y + (float)(Math.random() * h);
@@ -208,6 +237,7 @@ public class EmisorParticulas {
 
     /** Partículas de fuego (naranja-rojo brillante) para jefe y lava. */
     public void emitirFuego(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 3.0f + (float) (Math.random() * 4.0f);
@@ -221,6 +251,7 @@ public class EmisorParticulas {
 
     /** Partículas de humo (gris difuso) para explosiones y muerte. */
     public void emitirHumo(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 1.0f + (float) (Math.random() * 2.0f);
@@ -234,6 +265,7 @@ public class EmisorParticulas {
 
     /** Partículas de magia (púrpura brillante) para ataques cargados y jefe. */
     public void emitirMagia(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 2.0f + (float) (Math.random() * 3.0f);
@@ -247,6 +279,7 @@ public class EmisorParticulas {
 
     /** Partículas de sangre (rojo oscuro) para daño y muerte violenta. */
     public void emitirSangre(float x, float y, int cantidad) {
+        cantidad = ajustarCantidad(cantidad);
         for (int i = 0; i < cantidad; i++) {
             double angulo = Math.random() * Math.PI * 2;
             float velocidad = 2.0f + (float) (Math.random() * 3.0f);

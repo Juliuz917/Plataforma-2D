@@ -559,7 +559,12 @@ public class Juego extends Canvas implements Runnable {
         }
     }
     public static boolean isVSync() { return vsync; }
-    public static void setVSync(boolean v) { vsync = v; }
+    public static void setVSync(boolean v) { 
+        vsync = v; 
+        if (renderThread != null) {
+            renderThread.setVSync(v);
+        }
+    }
 
     public static float getFadeTransicion() { return fadeTransicion; }
     public static RenderThread getRenderThread() { return renderThread; }

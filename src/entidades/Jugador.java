@@ -483,8 +483,11 @@ public class Jugador extends Entidad {
         double ataqueX = cx + offsetX;
         double ataqueY = cy + offsetY;
 
-        // Verificar enemigos en rango (iterar hacia atrás para evitar ConcurrentModificationException)
+        // Verificar enemigos en rango y encontrar el MÁS CERCANO en la dirección del ataque
         List<Entidad> entidades = nivelRef.getEntidades();
+        Enemigo objetivoMasCercano = null;
+        double menorDist = Double.MAX_VALUE;
+        
         for (int i = entidades.size() - 1; i >= 0; i--) {
             Entidad e = entidades.get(i);
             if (e instanceof Enemigo && !e.estaEliminado()) {
@@ -492,31 +495,57 @@ public class Jugador extends Entidad {
                 double ey = e.getY() + e.getAlto() / 2.0;
                 double dist = Math.sqrt((ex - ataqueX) * (ex - ataqueX) + (ey - ataqueY) * (ey - ataqueY));
 
-                if (dist < rango) {
-                    boolean esCritico = Math.random() < getProbabilidadCritico();
-                    int danioFinal = esCritico ? danio * getMultiplicadorCritico() : danio;
-                    // Calcular dirección del knockback desde el jugador hacia el enemigo
-                    double kx = ex - cx;
-                    double ky = ey - cy;
-                    double kdist = Math.sqrt(kx * kx + ky * ky);
-                    if (kdist > 0) {
-                        kx /= kdist;
-                        ky /= kdist;
-                    } else {
-                        kx = 1; ky = 0;
-                    }
-                    ((Enemigo) e).recibirDanio(danioFinal, kx, ky, esCritico);
-                    // Hit-stop extra en golpes críticos o cargados (impacto "pesado")
-                    if (esCritico) {
-                        Juego.solicitarHitStop(4);
-                        ProgresionSistema.registrarCritico();
-                    }
-                    if (ataqueCargado) Juego.solicitarHitStop(5);
-                    ProgresionSistema.sumarDañoInfligido(danioFinal);
-                    ProgresionSistema.progresarMision(5, danioFinal);
-                    System.out.println("¡Golpe!" + (ataqueCargado ? " CARGADO!" : "") + (esCritico ? " CRÍTICO!" : "") + " Enemigo vida: " + ((Enemigo) e).getVida());
+                if (dist < rango && dist < menorDist) {
+                    menorDist = dist;
+                    objetivoMasCercano = (Enemigo) e;
                 }
             }
+        }
+        
+        // Golpear SOLO al enemigo más cercano en la dirección del ataque
+        if (objetivoMasCercano != null) {
+            double ex = objetivoMasCercano.getX() + objetivoMasCercano.getAncho() / 2.0;
+            double ey = objetivoMasCercano.getY() + objetivoMasCercano.getAlto() / 2.0;
+            
+            boolean esCritico = Math.random() < getProbabilidadCritico();
+            int danioFinal = esCritico ? danio * getMultiplicadorCritico() : danio;
+            
+            // Calcular dirección del knockback desde el jugador hacia el enemigo
+            double kx = ex - cx;
+            double ky = ey - cy;
+            double kdist = Math.sqrt(kx * kx + ky * ky);
+            if (kdist > 0) {
+                kx /= kdist;
+                ky /= kdist;
+            } else {
+                kx = 1; ky = 0;
+            }
+            
+            objetivoMasCercano.recibirDanio(danioFinal, kx, ky, esCritico);
+            
+            // IMPACT VISUAL: Partículas y onda en el punto de impacto EXACTO
+            if (emisorParticulas != null) {
+                // Impacto direccional en el enemigo golpeado
+                emisorParticulas.emitirImpacto((float)ex, (float)ey, ataqueCargado ? 15 : 10);
+                if (esCritico) {
+                    emisorParticulas.emitirChispas((float)ex, (float)ey, kx, ky, 8, true);
+                }
+            }
+            
+            // Onda de impacto visual
+            OndasImpacto.agregar(ex, ey, 12, ataqueCargado ? 60 : 40, 8, 
+                esCritico ? 0xFFFFD700 : (ataqueCargado ? 0xFF00FFFF : 0xFFFFFFFF), 
+                ataqueCargado ? 3 : 2);
+            
+            // Hit-stop extra en golpes críticos o cargados (impacto "pesado")
+            if (esCritico) {
+                Juego.solicitarHitStop(4);
+                ProgresionSistema.registrarCritico();
+            }
+            if (ataqueCargado) Juego.solicitarHitStop(5);
+            ProgresionSistema.sumarDañoInfligido(danioFinal);
+            ProgresionSistema.progresarMision(5, danioFinal);
+            System.out.println("¡GOLPE DIRECTO!" + (ataqueCargado ? " CARGADO!" : "") + (esCritico ? " CRÍTICO!" : "") + " -> " + objetivoMasCercano.getNombreTipo() + " vida: " + objetivoMasCercano.getVida() + " (dist: " + (int)menorDist + "px)");
         }
     }
 
@@ -930,9 +959,11 @@ public class Jugador extends Entidad {
             BufferedImage imgEstela = Sprite.estela.getImagen();
             if (imgEstela != null) {
                 int i = 0;
+                int maxHist = Math.min(historialDash.size(), 4); // Máximo 4 puntos de estela
                 for (double[] pos : historialDash) {
-                    // Alpha decreciente: más transparente cuanto más viejo es el punto
-                    float alpha = 0.3f + (0.7f * i / Math.max(1, historialDash.size() - 1));
+                    if (i >= maxHist) break;
+                    // Alpha bajo y decreciente: muy sutil
+                    float alpha = 0.15f + (0.25f * i / Math.max(1, maxHist - 1));
                     int estelaX = (int) pos[0] + ancho / 2 - Sprite.estela.lado / 2;
                     int estelaY = (int) pos[1] + alto / 2 - Sprite.estela.lado / 2;
                     rs.entidades.add(new RenderState.EntitySnapshot(

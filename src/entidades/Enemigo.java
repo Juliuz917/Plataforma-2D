@@ -209,6 +209,59 @@ public class Enemigo extends Entidad {
             // Interpolar velocidad actual hacia la objetivo cada tick (suavizado)
             velX += (velObjetivoX - velX) * 0.3;
             velY += (velObjetivoY - velY) * 0.3;
+            
+            // Evitar paredes/estructuras sólidas (separación de tiles)
+            if (nivelRef != null && !puedeAtravesarParedes && !puedeVolar) {
+                double nextX = x + velX;
+                double nextY = y + velY;
+                int tileSize = Nivel.LADO_TILE;
+                
+                // Verificar colisión con tiles sólidos en las esquinas del hitbox
+                int left = (int)((nextX) / tileSize);
+                int right = (int)((nextX + ancho - 1) / tileSize);
+                int top = (int)((nextY) / tileSize);
+                int bottom = (int)((nextY + alto - 1) / tileSize);
+                
+                boolean colX = false, colY = false;
+                
+                // Check horizontal collision
+                if (velX != 0) {
+                    int checkX = velX > 0 ? right : left;
+                    if (checkX >= 0 && checkX < nivelRef.getAncho()) {
+                        if (nivelRef.esTileSolido(checkX, top) || nivelRef.esTileSolido(checkX, bottom)) {
+                            colX = true;
+                        }
+                    }
+                }
+                
+                // Check vertical collision
+                if (velY != 0) {
+                    int checkY = velY > 0 ? bottom : top;
+                    if (checkY >= 0 && checkY < nivelRef.getAlto()) {
+                        if (nivelRef.esTileSolido(left, checkY) || nivelRef.esTileSolido(right, checkY)) {
+                            colY = true;
+                        }
+                    }
+                }
+                
+                // Deslizar a lo largo de la pared (solo cancelar el eje que choca)
+                if (colX) { velX = 0; }
+                if (colY) { velY = 0; }
+                
+                // Si ambos bloqueados, intentar empujar ligeramente hacia afuera
+                if (colX && colY) {
+                    // Empujar hacia el centro del tile libre más cercano
+                    int cx = (int)(x / tileSize);
+                    int cy = (int)(y / tileSize);
+                    if (cx > 0 && cx < nivelRef.getAncho() - 1 && cy > 0 && cy < nivelRef.getAlto() - 1) {
+                        if (!nivelRef.esTileSolido(cx - 1, cy)) velX = -1;
+                        else if (!nivelRef.esTileSolido(cx + 1, cy)) velX = 1;
+                        if (!nivelRef.esTileSolido(cx, cy - 1)) velY = -1;
+                        else if (!nivelRef.esTileSolido(cx, cy + 1)) velY = 1;
+                    }
+                }
+            }
+            
             x += velX;
             y += velY;
             if (Math.abs(velX) > 0.05 || Math.abs(velY) > 0.05) {
