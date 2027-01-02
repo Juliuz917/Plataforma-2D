@@ -85,6 +85,10 @@ public class EstadoGameOver extends EstadoJuego {
         int colorAbajo = EstiloUI.mezclar(0xFF2A070C, 0xFF5A1018, pulso * 0.5f + brillo * 0.2f);
         EstiloUI.fondoDegradado(rs, w, h, colorArriba, colorAbajo);
 
+        // Limpiar luces acumuladas de la partida anterior (evita manchas cian persistentes)
+        if (pantalla != null) {
+            pantalla.getIluminacion().limpiarLuces();
+        }
         // GameOver no necesita iluminación dinámica ni post-proceso pesado
         rs.usarIluminacion = false;
         rs.usarPostProceso = false;

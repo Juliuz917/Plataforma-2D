@@ -566,6 +566,15 @@ public class Juego extends Canvas implements Runnable {
         }
     }
 
+    // ==================== OPCIONES DE AUDIO ====================
+    public static float getVolumenMaestro() { return audio != null ? audio.getVolumenMaestro() : 0.7f; }
+    public static void setVolumenMaestro(float v) { 
+        v = Math.max(0f, Math.min(1f, v));
+        if (audio != null) {
+            audio.setVolumenMaestro(v);
+        }
+    }
+
     public static float getFadeTransicion() { return fadeTransicion; }
     public static RenderThread getRenderThread() { return renderThread; }
     public static int[] getNivelesMejoras() { return nivelesMejoras; }
