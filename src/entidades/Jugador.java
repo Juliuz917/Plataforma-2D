@@ -862,13 +862,17 @@ public class Jugador extends Entidad {
             pantalla.dibujarRectangulo((int)x, (int)y, ancho, alto, 0xFFFFFFFF | ((int)(alpha * 255) << 24));
         }
 
-        // Bobbing suave basado en TIEMPO REAL (no frames discretos)
+        // Bobbing y respiración basados en TIEMPO REAL (no frames discretos)
         int offsetY = 0;
-        if (moviendose && tickAtaque == 0) {
-            // Usar tiempo global de Pantalla para animación perfectamente suave
+        if (tickAtaque == 0 && tickAtaqueGiratorio == 0) {
             long tiempo = pantalla.getTiempoAnimacion();
-            // Frecuencia: ~8 ciclos por segundo, amplitud: 2 píxeles
-            offsetY = (int) (Math.sin(tiempo * 0.83) * 2.0);
+            if (moviendose) {
+                // Bobbing al caminar: más pronunciado, ~8 ciclos/segundo, 3 píxeles
+                offsetY = (int) (Math.sin(tiempo * 0.83) * 3.0);
+            } else {
+                // Respiración idle: sutil, ~3 ciclos/segundo, 1 píxel
+                offsetY = (int) (Math.sin(tiempo * 0.5) * 1.0);
+            }
         }
 
         // Aplicar offset temporalmente para el bobbing
@@ -897,11 +901,17 @@ public class Jugador extends Entidad {
                 .build());
         }
 
-        // Bobbing suave basado en TIEMPO REAL
+        // Bobbing y respiración basados en TIEMPO REAL
         int offsetY = 0;
-        if (moviendose && tickAtaque == 0) {
+        if (tickAtaque == 0 && tickAtaqueGiratorio == 0) {
             long tiempo = pantalla.getTiempoAnimacion();
-            offsetY = (int) (Math.sin(tiempo * 0.83) * 2.0);
+            if (moviendose) {
+                // Bobbing al caminar: más pronunciado, ~8 ciclos/segundo, 3 píxeles
+                offsetY = (int) (Math.sin(tiempo * 0.83) * 3.0);
+            } else {
+                // Respiración idle: sutil, ~3 ciclos/segundo, 1 píxel
+                offsetY = (int) (Math.sin(tiempo * 0.5) * 1.0);
+            }
         }
 
         // --- Estelas de dash (dibujadas detrás del jugador) ---
