@@ -29,6 +29,9 @@ public class EstadoJugando extends EstadoJuego {
     private int tickAnimHud = 0;
     private int tickAnuncioOleada = 0; // Frames que se muestra el anuncio de nueva oleada
     private int oleadaPrevia = 1; // Para detectar cambio de oleada y mostrar anuncio
+    private int killStreak = 0; // Racha de enemigos eliminados sin recibir daño
+    private int enemigosEliminadosPrevio = 0; // Para detectar nuevos asesinatos
+    private long tickSobrevivencia = 0; // Ticks totales sobrevividos (temporizador)
     private FuenteBitmap fuente;
     private EmisorParticulas emisorParticulas; // Sistema de partículas con pool
     // Cámara con suavizado (lerp)
@@ -164,6 +167,9 @@ public class EstadoJugando extends EstadoJuego {
         }
         vidaPrevia = jugador.getVida();
 
+        // Temporizador de supervivencia (se incrementa cada tick)
+        tickSobrevivencia++;
+
         // Detectar cambio de oleada para anuncio visual (game feel: aviso de nueva oleada)
         int oleadaActual = nivel.getOleadaActual();
         if (oleadaActual != oleadaPrevia) {
@@ -175,6 +181,19 @@ public class EstadoJugando extends EstadoJuego {
         // Decrementar temporizador de anuncio de oleada
         if (tickAnuncioOleada > 0) {
             tickAnuncioOleada--;
+        }
+
+        // Reset kill streak si el jugador recibió daño
+        if (jugador.getVida() < vidaPrevia) {
+            killStreak = 0;
+        }
+        vidaPrevia = jugador.getVida();
+
+        // Detectar nuevos enemigos eliminados para kill streak
+        int enemigosEliminados = nivel.getEnemigosEliminadosOleada();
+        if (enemigosEliminados > enemigosEliminadosPrevio) {
+            killStreak += (enemigosEliminados - enemigosEliminadosPrevio);
+            enemigosEliminadosPrevio = enemigosEliminados;
         }
 
         // Actualizar progresión: oleada máxima
@@ -277,6 +296,11 @@ public class EstadoJugando extends EstadoJuego {
         EstiloUI.textoDerecha(rs, "ENEMIGOS: " + enemigos, panelDerX + 198, 16, 0xFFFF6B78, 1);
         EstiloUI.textoSombra(rs, "MONEDAS: " + jugador.getMonedas(), panelDerX + 14, 34, EstiloUI.ORO, 1);
         EstiloUI.textoDerecha(rs, "FPS: " + Juego.fps, panelDerX + 198, 34, EstiloUI.TEXTO_APAGADO, 1);
+        // Kill streak y tiempo de supervivencia
+        int segundos = (int) (tickSobrevivencia / 60);
+        int rachaColor = killStreak > 5 ? EstiloUI.ACENTO : EstiloUI.TEXTO_SUAVE;
+        EstiloUI.textoSombra(rs, "RACHA: " + killStreak, panelDerX + 14, 52, rachaColor, 1);
+        EstiloUI.textoDerecha(rs, "TIEMPO: " + segundos + "s", panelDerX + 198, 52, EstiloUI.TEXTO_APAGADO, 1);
 
         // ==================== PANEL INFERIOR IZQUIERDO: NIVEL Y XP ====================
         int panelInfY = h - 70;

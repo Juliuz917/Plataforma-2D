@@ -66,6 +66,8 @@ public class Nivel {
     // Gap/respiro entre oleadas (diseño: el espacio entre oleadas no es tiempo muerto)
     private int tickGapEntreOleadas = 0;
     private final int TICKS_GAP_ENTRE_OLEADAS = 180; // 3 segundos de respiro
+    // Enemigos eliminados en la oleada actual (para kill streak y estadísticas)
+    private int enemigosEliminadosOleada = 0;
 
     // Spawn de power-ups (aparecen aleatoriamente)
     private int tickSpawnPowerUp = 0;
@@ -348,6 +350,7 @@ public class Nivel {
         this.tickSpawn = 0;
         this.jefeGeneradoOleada = false;
         this.oleadaActiva = true;
+        this.enemigosEliminadosOleada = 0; // Reset contador de la oleada
 
         // Spawn más rápido en oleadas posteriores (mínimo 30 ticks = 0.5s)
         int spawnReduccion = Math.min(numeroOleada * 8, 90);
@@ -411,6 +414,7 @@ public class Nivel {
                 if (e instanceof Enemigo) {
                     Enemigo enemigo = (Enemigo) e;
                     enemigos.remove(enemigo);
+                    enemigosEliminadosOleada++; // Contador para kill streak
                     // Progresión: enemigo eliminado
                     ProgresionSistema.sumarEnemigoEliminado();
                     ProgresionSistema.progresarMision(0, 1); // Tipo 0 = eliminar enemigos
@@ -947,6 +951,7 @@ public class Nivel {
 
     public int getOleadaActual() { return oleadaActual; }
     public int getEnemigosMaximosOleada() { return enemigosMaximosOleada; }
+    public int getEnemigosEliminadosOleada() { return enemigosEliminadosOleada; }
     public boolean isOleadaActiva() { return oleadaActiva; }
 
     // Añadir entidad dinámicamente (orbes XP, partículas, etc.)
