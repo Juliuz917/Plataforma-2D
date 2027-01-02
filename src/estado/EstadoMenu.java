@@ -103,11 +103,12 @@ public class EstadoMenu extends EstadoJuego {
             EstiloUI.boton(rs, texto, w / 2, y, panelW - 24, 2, seleccionado, EstiloUI.ACENTO, pulso);
         }
 
-        // Panel de ayuda inferior (entra un poco más tarde y con la mitad de recorrido)
-        int infoY = h - 74 + desliz / 2;
-        EstiloUI.panel(rs, w / 2 - 250, infoY, 500, 50, 0xB0101020, EstiloUI.BORDE_SUAVE);
-        EstiloUI.textoCentradoSinSombra(rs, "ARRIBA/ABAJO O W/S: NAVEGAR    ENTER: SELECCIONAR", w / 2, infoY + 12, EstiloUI.TEXTO_SUAVE, 1);
-        EstiloUI.textoCentradoSinSombra(rs, "F11: PANTALLA COMPLETA", w / 2, infoY + 28, EstiloUI.TEXTO_APAGADO, 1);
+        // Panel de ayuda inferior (entra un poco más tarde y con la mitad de recorrido) - responsive
+        int infoY = h - 84 + desliz / 2;
+        int helpPanelW = Math.min(500, w - 40);
+        EstiloUI.panel(rs, (w - helpPanelW) / 2, infoY, helpPanelW, 60, 0xB0101020, EstiloUI.BORDE_SUAVE);
+        EstiloUI.textoCentradoSinSombra(rs, "ARRIBA/ABAJO O W/S: NAVEGAR    ENTER: SELECCIONAR", w / 2, infoY + 14, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.textoCentradoSinSombra(rs, "F11: PANTALLA COMPLETA", w / 2, infoY + 34, EstiloUI.TEXTO_APAGADO, 1);
 
         // Versión en la esquina
         EstiloUI.texto(rs, "V2.0", w - 38, h - 16, EstiloUI.TEXTO_APAGADO, 1);

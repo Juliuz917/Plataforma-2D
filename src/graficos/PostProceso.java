@@ -17,14 +17,14 @@ public class PostProceso {
     private final int alto;
 
     // Vignette: 0.0 = sin efecto, 1.0 = máximo oscurecimiento en bordes
-    private float vignetteIntensidad = 0.15f;
+    private float vignetteIntensidad = 0.06f;
 
     // Bloom simulado: intensidad del brillo suave sobre áreas brillantes
     private float bloomIntensidad = 0.05f;
 
     // Color grading: ajuste de brillo y contraste
-    private float brillo = 1.0f;
-    private float contraste = 1.1f;
+    private float brillo = 1.08f;
+    private float contraste = 1.05f;
 
     // Scanline: intensidad de las líneas horizontales (0 = desactivado)
     private float scanlineIntensidad = 0.0f;
@@ -96,8 +96,8 @@ public class PostProceso {
     }
 
     private void aplicarVignette(Graphics2D g) {
-        // Intensidad efectiva: base + penalización por vida baja (hasta +40% cuando vida crítica)
-        float intensidadEfectiva = vignetteIntensidad + (1f - vidaNormalizada) * 0.4f;
+        // Intensidad efectiva: base + penalización por vida baja (hasta +25% cuando vida crítica)
+        float intensidadEfectiva = vignetteIntensidad + (1f - vidaNormalizada) * 0.25f;
         if (intensidadEfectiva <= 0f) return;
 
         if (vignetteCache == null || cachedVignette != intensidadEfectiva) {

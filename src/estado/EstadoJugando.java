@@ -350,20 +350,25 @@ public class EstadoJugando extends EstadoJuego {
         EstiloUI.barra(rs, 20, panelInfY + 34, 244, 10, progresoXP,
             EstiloUI.ACENTO, EstiloUI.ACENTO_OSCURO, 0xFF10101C, 0xFF2A2A40);
 
-        // ==================== PANEL INFERIOR DERECHO: CONTROLES ====================
+        // ==================== PANEL SUPERIOR CENTRO: CONSEJOS / TIPS ====================
+        int tipsX = w / 2 - 200;
+        int tipsY = 8;
+        EstiloUI.panelAcento(rs, tipsX, tipsY, 400, 22, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ORO);
+        int tipIdx = (tickAnimHud / 300) % 4;
+        String[] tips = {
+            "CONSEJO: Mantén J para ataque cargado (más daño + onda)",
+            "CONSEJO: Dash (Shift) da invencibilidad breve",
+            "CONSEJO: X = ataque giratorio (área 360°)",
+            "CONSEJO: E abre cofres / T tienda / L talentos"
+        };
+        EstiloUI.textoCentrado(rs, tips[tipIdx], w / 2, tipsY + 5, EstiloUI.ORO, 1);
+
+        // ==================== PANEL INFERIOR DERECHO: CONTROLES (compacto) ====================
         int panelCtlX = w - 276;
-        EstiloUI.panelAcento(rs, panelCtlX, panelInfY, 268, 96, EstiloUI.PANEL, EstiloUI.BORDE, 0xFF6A6A92);
-        // Fila 1: Movimiento y ataque principal
-        EstiloUI.texto(rs, "WASD: MOVER   J: ATACAR   X: GIRATORIO", panelCtlX + 14, panelInfY + 11, EstiloUI.TEXTO_SUAVE, 1);
-        // Fila 2: Dash, interactuar, tienda
-        EstiloUI.texto(rs, "SHIFT: DASH   E: INTERACT   T: TIENDA", panelCtlX + 14, panelInfY + 25, EstiloUI.TEXTO_SUAVE, 1);
-        // Fila 3: Talentos, pausa, pantalla completa
-        EstiloUI.texto(rs, "L: TALENTOS   ESC: PAUSA   F11: PANTALLA", panelCtlX + 14, panelInfY + 39, EstiloUI.TEXTO_SUAVE, 1);
-        // Fila 4-5: Consejos rotativos del sistema de ayuda
-        int consejoIdx = (tickAnimHud / 300) % 2;
-        String[] consejos = {"CONSEJO: Ataque cargado = mantén J", "CONSEJO: Dash te hace invencible"};
-        EstiloUI.texto(rs, consejos[consejoIdx], panelCtlX + 14, panelInfY + 53, EstiloUI.TEXTO_APAGADO, 1);
-        EstiloUI.texto(rs, consejos[1 - consejoIdx], panelCtlX + 14, panelInfY + 67, EstiloUI.TEXTO_APAGADO, 1);
+        EstiloUI.panelAcento(rs, panelCtlX, panelInfY, 268, 60, EstiloUI.PANEL, EstiloUI.BORDE, 0xFF6A6A92);
+        EstiloUI.texto(rs, "WASD: MOVER  J: ATACAR  X: GIRATORIO", panelCtlX + 14, panelInfY + 11, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.texto(rs, "SHIFT: DASH  E: INTERACT  T: TIENDA  L: TALENTOS", panelCtlX + 14, panelInfY + 25, EstiloUI.TEXTO_SUAVE, 1);
+        EstiloUI.texto(rs, "ESC: PAUSA  F11: PANTALLA COMPLETA", panelCtlX + 14, panelInfY + 39, EstiloUI.TEXTO_SUAVE, 1);
 
         // ==================== POWER-UPS ACTIVOS (derecha, sobre panel controles) ====================
         int puX = panelCtlX;
