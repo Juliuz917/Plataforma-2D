@@ -61,6 +61,13 @@ public final class Sprite {
     public static Sprite pantanoSuelo;    // Suelo de pantano (verde oscuro)
     public static Sprite cristalSuelo;    // Suelo de cristal (púrpura brillante)
     public static Sprite nieblaSuelo;     // Suelo de niebla (gris azulado)
+    
+    // === NUEVOS SUELOS DE BIOMA ===
+    public static Sprite corruptoSuelo;   // Suelo corrupto (púrpura/veneno)
+    public static Sprite sagradoSuelo;    // Suelo sagrado (dorado/curativo)
+    public static Sprite cuevaSuelo;      // Suelo de cueva (gris oscuro)
+    public static Sprite jardinSuelo;     // Suelo de jardín (flores/brillo)
+    
     public static Sprite cespedProgramatico;
     public static Sprite[] cespedVariantes;
     public static BufferedImage cespedAtlas;
@@ -89,6 +96,17 @@ public final class Sprite {
     public static Sprite enemigoEsqueleto;    // Esqueleto: huesos, delgado, ataque a distancia
     public static Sprite enemigoZombie;       // Zombie: piel verde, lento, mucha vida
     public static Sprite enemigoMurcielago;   // Murciélago: volador, rápido, atraviesa paredes
+    
+    // === NUEVOS ENEMIGOS ===
+    public static Sprite enemigoGolemPiedra;     // Gólem de piedra
+    public static Sprite enemigoNigromante;      // Nigromante
+    public static Sprite enemigoElementalFuego;  // Elemental de fuego
+    public static Sprite enemigoElementalHielo;  // Elemental de hielo
+    public static Sprite enemigoMimic;           // Mimic (cofre falso)
+    public static Sprite enemigoCaballeroCaido;  // Caballero caído
+    public static Sprite enemigoAlmaPenada;      // Alma en pena
+    public static Sprite enemigoCentinela;       // Centinela (torreta)
+    
     public static Sprite corazon;
     public static Sprite moneda;
     public static Sprite xpOrb;
@@ -152,6 +170,13 @@ public final class Sprite {
         pantanoSuelo = crearPantanoSuelo(32);
         cristalSuelo = crearCristalSuelo(32);
         nieblaSuelo = crearNieblaSuelo(32);
+        
+        // === NUEVOS SUELOS DE BIOMA ===
+        corruptoSuelo = crearCorruptoSuelo(32);
+        sagradoSuelo = crearSagradoSuelo(32);
+        cuevaSuelo = crearCuevaSuelo(32);
+        jardinSuelo = crearJardinSuelo(32);
+        
         cespedVariantes = new Sprite[8];
         for (int i = 0; i < cespedVariantes.length; i++) {
             cespedVariantes[i] = crearCesped(32, i);
@@ -185,6 +210,17 @@ public final class Sprite {
         enemigoEsqueleto = crearEsqueleto(32, 0xFFFFFF); // Esqueleto: huesos blancos, delgado
         enemigoZombie = crearZombie(32, 0x88AA44); // Zombie: piel verde, lento, resistente
         enemigoMurcielago = crearMurcielago(32, 0x442244); // Murciélago: volador, púrpura oscuro
+        
+        // === NUEVOS ENEMIGOS ===
+        enemigoGolemPiedra = crearGolemPiedra(36, 0x999999); // Gólem de piedra (más grande)
+        enemigoNigromante = crearNigromante(32, 0x440044); // Nigromante
+        enemigoElementalFuego = crearElementalFuego(32, 0xFF6600); // Elemental de fuego
+        enemigoElementalHielo = crearElementalHielo(32, 0x00CCFF); // Elemental de hielo
+        enemigoMimic = crearMimic(32, 0x8B4513); // Mimic (parece cofre)
+        enemigoCaballeroCaido = crearCaballeroCaido(32, 0x663300); // Caballero caído
+        enemigoAlmaPenada = crearAlmaPenada(32, 0xCCCCFF); // Alma en pena
+        enemigoCentinela = crearCentinela(32, 0x555555); // Centinela (torreta)
+        
         flechaProyectil = crearFlechaProyectil(8, 0xFF5500); // Flecha naranja para arquero
         proyectilJefe = crearParticula(8, 0x00DFFF); // Orbe cyan compacto, acorde con su hitbox
         corazon = crearCorazon(32);
@@ -4228,6 +4264,529 @@ public final class Sprite {
         return s;
     }
 
+    // ==================== NUEVOS ENEMIGOS (Sprites detallados) ====================
+
+    /**
+     * Gólem de piedra: masivo, roca viva con runas brillantes, inmune a knockback.
+     */
+    private static Sprite crearGolemPiedra(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+        Random rnd = new Random(0x5EED);
+
+        // Cuerpo rocoso masivo (forma irregular)
+        for (int y = -16; y <= 14; y++) {
+            for (int x = -16; x <= 16; x++) {
+                float shape = (x*x)/(180.0f) + (y*y)/(150.0f);
+                // Irregularidad
+                float noise = (float)(Math.sin(x*0.5+y*0.3)*0.15 + Math.sin(x*0.7-y*0.4)*0.1);
+                if (shape + noise <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(x*x + y*y) / 16f;
+                        int r = (int)(120 + 40*d + rnd.nextInt(30));
+                        int g = (int)(110 + 35*d + rnd.nextInt(25));
+                        int b = (int)(100 + 30*d + rnd.nextInt(20));
+                        // Runas brillantes
+                        if ((x*x + y*7) % 17 == 0 && d < 0.7f) {
+                            r = 200; g = 200; b = 255;
+                        }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Ojos runicos (brillantes)
+        s.pixeles[(cx-5) + (cy-4)*lado] = 0xFF00FFFF;
+        s.pixeles[(cx+5) + (cy-4)*lado] = 0xFF00FFFF;
+        s.pixeles[(cx-4) + (cy-4)*lado] = 0xFF88CCFF;
+        s.pixeles[(cx+6) + (cy-4)*lado] = 0xFF88CCFF;
+
+        // Grietas con magma
+        for (int i = 0; i < 8; i++) {
+            double ang = rnd.nextDouble() * Math.PI * 2;
+            double dist = 8 + rnd.nextDouble() * 6;
+            int px = cx + (int)(Math.cos(ang) * dist);
+            int py = cy + (int)(Math.sin(ang) * dist);
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFFF6600;
+            }
+        }
+
+        return s;
+    }
+
+    /**
+     * Nigromante: túnica oscura, flotación, energía mágica púrpura, invoca muertos.
+     */
+    private static Sprite crearNigromante(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Capa/túnica (forma cónica alargada)
+        for (int y = -12; y <= 12; y++) {
+            for (int x = -8; x <= 8; x++) {
+                float cloakX = x / 8.0f;
+                float cloakY = (y + 2) / 14.0f;
+                if (cloakX*cloakX + cloakY*cloakY <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(cloakX*cloakX + cloakY*cloakY);
+                        int r = (int)(30 + 40*d);
+                        int g = (int)(10 + 20*d);
+                        int b = (int)(60 + 50*d);
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Capucha (oscurece la cabeza)
+        for (int y = -14; y <= -6; y++) {
+            for (int x = -7; x <= 7; x++) {
+                if (x*x + (y+10)*(y+10) <= 49) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF0A0A1A;
+                    }
+                }
+            }
+        }
+
+        // Ojos brillantes en la oscuridad de la capucha
+        s.pixeles[(cx-4) + (cy-9)*lado] = 0xFFAA00FF;
+        s.pixeles[(cx+4) + (cy-9)*lado] = 0xFFAA00FF;
+        s.pixeles[(cx-3) + (cy-9)*lado] = 0xFFCC88FF;
+        s.pixeles[(cx+5) + (cy-9)*lado] = 0xFFCC88FF;
+
+        // Partículas mágicas alrededor
+        for (int i = 0; i < 6; i++) {
+            double ang = Math.random() * Math.PI * 2;
+            double dist = 10 + Math.random() * 6;
+            int px = cx + (int)(Math.cos(ang) * dist);
+            int py = cy + (int)(Math.sin(ang) * dist);
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFAA00FF;
+            }
+        }
+
+        return s;
+    }
+
+    /**
+     * Elemental de fuego: llama viva, partículas de fuego, calor intenso.
+     */
+    private static Sprite crearElementalFuego(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Núcleo de fuego (forma de llama danzante)
+        for (int y = -14; y <= 10; y++) {
+            for (int x = -7; x <= 7; x++) {
+                float flameX = x / 7.0f;
+                float flameY = -(y + 2) / 16.0f;
+                // Forma de llama con oscilación
+                float wave = (float)(Math.sin(x * 0.8 + y * 0.5) * 0.3);
+                float shape = flameX*flameX + flameY*flameY + wave;
+                if (shape <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(flameX*flameX + flameY*flameY);
+                        // Gradiente: blanco -> amarillo -> naranja -> rojo
+                        int r, g, b;
+                        if (d < 0.2f) { r = 255; g = 255; b = 200; } // Blanco caliente
+                        else if (d < 0.4f) { r = 255; g = 220; b = 50; }  // Amarillo
+                        else if (d < 0.6f) { r = 255; g = 140; b = 0; }   // Naranja
+                        else if (d < 0.8f) { r = 255; g = 60; b = 0; }    // Rojo-naranja
+                        else { r = 200; g = 20; b = 0; }                 // Rojo oscuro
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Ojos de brasas
+        s.pixeles[(cx-3) + (cy-4)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx+3) + (cy-4)*lado] = 0xFFFFFFFF;
+        s.pixeles[(cx-2) + (cy-4)*lado] = 0xFFFF8800;
+        s.pixeles[(cx+4) + (cy-4)*lado] = 0xFFFF8800;
+
+        // Chispas flotando
+        for (int i = 0; i < 8; i++) {
+            double ang = Math.random() * Math.PI * 2;
+            double dist = 8 + Math.random() * 10;
+            int px = cx + (int)(Math.cos(ang) * dist);
+            int py = cy + (int)(Math.sin(ang) * dist);
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFFF8800;
+            }
+        }
+
+        return s;
+    }
+
+    /**
+     * Elemental de hielo: cristales azulados, névula, ralentiza.
+     */
+    private static Sprite crearElementalHielo(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Cuerpo cristalino (formas geométricas angulares)
+        for (int y = -13; y <= 11; y++) {
+            for (int x = -9; x <= 9; x++) {
+                // Forma de cristal hexagonal/irregular
+                float crystalX = x / 9.0f;
+                float crystalY = (y - 1) / 12.0f;
+                float shape = Math.max(Math.abs(crystalX), Math.abs(crystalY));
+                // Añadir facetas
+                if (shape <= 1.0f && (Math.abs(crystalX) + Math.abs(crystalY)*0.5f) <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(crystalX*crystalX + crystalY*crystalY);
+                        // Azul glacial -> blanco hielo
+                        int r = (int)(180 + 75*d);
+                        int g = (int)(220 + 35*d);
+                        int b = 255;
+                        // Facetas (bordes más claros)
+                        if (d > 0.85f) { r = 255; g = 255; b = 255; }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Núcleo de maná azul
+        for (int y = -2; y <= 2; y++) {
+            for (int x = -2; x <= 2; x++) {
+                int px = cx + x, py = cy + y;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFF00FFFF;
+                }
+            }
+        }
+
+        // Ojos de zafiro
+        s.pixeles[(cx-3) + (cy-3)*lado] = 0xFF00FFFF;
+        s.pixeles[(cx+3) + (cy-3)*lado] = 0xFF00FFFF;
+        s.pixeles[(cx-2) + (cy-3)*lado] = 0xFF88FFFF;
+        s.pixeles[(cx+4) + (cy-3)*lado] = 0xFF88FFFF;
+
+        // Copos de nieve alrededor
+        for (int i = 0; i < 10; i++) {
+            int px = cx + (int)(Math.random() * 20 - 10);
+            int py = cy + (int)(Math.random() * 20 - 10);
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFFFFFFF;
+            }
+        }
+
+        return s;
+    }
+
+    /**
+     * Mimic: disfrazado de cofre, se revela con dientes y lengua.
+     */
+    private static Sprite crearMimic(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Base: parece un cofre normal (marrón con herrajes)
+        for (int y = -8; y <= 12; y++) {
+            for (int x = -12; x <= 12; x++) {
+                if (x*x/(144.0f) + (y-2)*(y-2)/(100.0f) <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(x*x/(144.0f) + (y-2)*(y-2)/(100.0f));
+                        int r = (int)(100 + 40*d);
+                        int g = (int)(70 + 30*d);
+                        int b = (int)(40 + 20*d);
+                        // Herrajes dorados
+                        if (y == -8 && Math.abs(x) <= 10) { r = 180; g = 160; b = 0; }
+                        if (x == -12 || x == 12) { r = 180; g = 160; b = 0; }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Cerradura (dorada)
+        s.pixeles[cx + (cy+2)*lado] = 0xFFFFD700;
+        s.pixeles[(cx-1) + (cy+2)*lado] = 0xFFFFD700;
+        s.pixeles[(cx+1) + (cy+2)*lado] = 0xFFFFD700;
+
+        // Segunda forma: REVELADO (boca con dientes) - se usa al detectar jugador
+        // Dibujamos la forma revelada en la parte superior (oculta tras la tapa)
+        for (int y = -12; y <= -6; y++) {
+            for (int x = -10; x <= 10; x++) {
+                // Boca abierta
+                float mouthX = x / 10.0f;
+                float mouthY = (y + 9) / 6.0f;
+                if (mouthX*mouthX + mouthY*mouthY <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        // Interior boca (rojo oscuro)
+                        s.pixeles[px + py * lado] = 0xFF440000;
+                    }
+                }
+            }
+        }
+        // Dientes superiores
+        for (int x = -8; x <= 8; x++) {
+            if ((x + 8) % 3 == 0) {
+                int px = cx + x, py = cy - 6;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFFFFFFFF;
+                }
+            }
+        }
+        // Dientes inferiores
+        for (int x = -8; x <= 8; x++) {
+            if ((x + 7) % 3 == 0) {
+                int px = cx + x, py = cy - 5;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFFFFFFFF;
+                }
+            }
+        }
+        // Lengua
+        for (int y = -4; y <= 0; y++) {
+            for (int x = -2; x <= 2; x++) {
+                int px = cx + x, py = cy + y;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    s.pixeles[px + py * lado] = 0xFFCC4444;
+                }
+            }
+        }
+        // Ojos en la tapa (cuando está cerrado)
+        s.pixeles[(cx-4) + (cy-7)*lado] = 0xFF222222;
+        s.pixeles[(cx+4) + (cy-7)*lado] = 0xFF222222;
+        // Ojos revelados (brillantes, malvados)
+        s.pixeles[(cx-5) + (cy-10)*lado] = 0xFFFF0000;
+        s.pixeles[(cx+5) + (cy-10)*lado] = 0xFFFF0000;
+        s.pixeles[(cx-4) + (cy-10)*lado] = 0xFFFF4444;
+        s.pixeles[(cx+6) + (cy-10)*lado] = 0xFFFF4444;
+
+        return s;
+    }
+
+    /**
+     * Caballero caído: armadura oxidada, espada rota, aura trágica.
+     */
+    private static Sprite crearCaballeroCaido(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Yelmo abollado
+        for (int y = -14; y <= -6; y++) {
+            for (int x = -7; x <= 7; x++) {
+                if (x*x + (y+10)*(y+10) <= 49) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        int r = 70, g = 50, b = 40;
+                        // Abolladuras
+                        if ((x*x + y*5) % 11 == 0) { r = 40; g = 30; b = 20; }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+        // Visera (ranura)
+        for (int x = -4; x <= 4; x++) {
+            int px = cx + x, py = cy - 9;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFF111111;
+            }
+        }
+        // Ojos tristes (rojos apagados)
+        s.pixeles[(cx-3) + (cy-10)*lado] = 0xFF882222;
+        s.pixeles[(cx+3) + (cy-10)*lado] = 0xFF882222;
+
+        // Armadura (pecho)
+        for (int y = -6; y <= 6; y++) {
+            for (int x = -9; x <= 9; x++) {
+                if (x*x/(81.0f) + y*y/(36.0f) <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        int r = 80 + (x+y)&15;
+                        int g = 60 + (x*2)&15;
+                        int b = 50 + (y)&15;
+                        // Oxidación
+                        if ((x*x + y*7) % 13 == 0) { r = 120; g = 50; b = 30; }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Espada rota (en mano derecha, punta rota)
+        for (int i = 0; i < 14; i++) {
+            int px = cx + 9 + i/2, py = cy + 4 - i;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                if (i < 10) {
+                    s.pixeles[px + py * lado] = 0xFF888888; // Hoja
+                } else {
+                    s.pixeles[px + py * lado] = 0xFF555555; // Parte rota
+                }
+            }
+        }
+        // Empuñadura
+        for (int x = -1; x <= 1; x++) {
+            int px = cx + 9 + x, py = cy + 6;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFF4A3728;
+            }
+        }
+
+        // Capa rota (tras el cuerpo)
+        for (int y = 4; y <= 14; y++) {
+            for (int x = -8; x <= 8; x++) {
+                if (Math.abs(x) + (y-9)/2 <= 8) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF332211;
+                    }
+                }
+            }
+        }
+
+        return s;
+    }
+
+    /**
+     * Alma en pena: etérea, translúcida, drena vida, atraviesa paredes.
+     */
+    private static Sprite crearAlmaPenada(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Forma fantasmal (cola alargada)
+        for (int y = -14; y <= 14; y++) {
+            for (int x = -7; x <= 7; x++) {
+                float ghostX = x / 7.0f;
+                float ghostY = y / 14.0f;
+                float shape = ghostX*ghostX + ghostY*ghostY;
+                // Cola puntiaguda
+                if (y > 6) {
+                    shape = Math.max(Math.abs(ghostX)*1.5f, ghostY*0.5f);
+                }
+                // Ondulación etérea
+                float wave = (float)(Math.sin(x * 0.5 + y * 0.3) * 0.15);
+                if (shape + wave <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(ghostX*ghostX + ghostY*ghostY);
+                        // Translúcido: azul fantasmal -> blanco
+                        int a = (int)(180 * (1.0f - d));
+                        int r = (int)(200 - 50*d);
+                        int g = (int)(220 - 40*d);
+                        int b = 255;
+                        s.pixeles[px + py * lado] = (a << 24) | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Ojos huecos brillantes
+        s.pixeles[(cx-3) + (cy-4)*lado] = 0xFF00FFFF;
+        s.pixeles[(cx+3) + (cy-4)*lado] = 0xFF00FFFF;
+        s.pixeles[(cx-2) + (cy-4)*lado] = 0xFF88FFFF;
+        s.pixeles[(cx+4) + (cy-4)*lado] = 0xFF88FFFF;
+
+        // Partículas de esencia alrededor
+        for (int i = 0; i < 10; i++) {
+            double ang = Math.random() * Math.PI * 2;
+            double dist = 8 + Math.random() * 10;
+            int px = cx + (int)(Math.cos(ang) * dist);
+            int py = cy + (int)(Math.sin(ang) * dist);
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0x8800FFFF;
+            }
+        }
+
+        return s;
+    }
+
+    /**
+     * Centinela: torreta tecnológica/mágica, dispara láser, estática.
+     */
+    private static Sprite crearCentinela(int lado, int color) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        for (int i = 0; i < s.pixeles.length; i++) s.pixeles[i] = 0;
+        int cx = lado / 2;
+        int cy = lado / 2;
+
+        // Base (pesada, anclada)
+        for (int y = 6; y <= 14; y++) {
+            for (int x = -12; x <= 12; x++) {
+                if (x*x/(144.0f) + (y-10)*(y-10)/(16.0f) <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        int r = 60, g = 60, b = 70;
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Cuerpo principal (cilindro con detalles)
+        for (int y = -8; y <= 6; y++) {
+            for (int x = -9; x <= 9; x++) {
+                if (x*x/(81.0f) + y*y/(36.0f) <= 1.0f) {
+                    int px = cx + x, py = cy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        int r = 80, g = 80, b = 90;
+                        // Paneles/ranuras
+                        if (y % 3 == 0) { r = 50; g = 50; b = 60; }
+                        s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    }
+                }
+            }
+        }
+
+        // Cañón/lente frontal (donde sale el láser)
+        for (int y = -2; y <= 2; y++) {
+            for (int x = -4; x <= 4; x++) {
+                int px = cx + x, py = cy + y - 2;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    // Lente azul brillante
+                    int r = 30, g = 100, b = 255;
+                    if (x == 0 && y == 0) { r = 100; g = 200; b = 255; } // Centro
+                    s.pixeles[px + py * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+        }
+
+        // Detalles: runas/paneles laterales
+        for (int i = 0; i < 4; i++) {
+            int py = cy - 6 + i * 3;
+            s.pixeles[(cx-10) + py * lado] = 0xFF00AAFF;
+            s.pixeles[(cx+10) + py * lado] = 0xFF00AAFF;
+        }
+
+        // Ojo/sensor superior (rojo cuando detecta, azul en reposo)
+        s.pixeles[cx + (cy-12)*lado] = 0xFF00AAFF;
+        s.pixeles[(cx-1) + (cy-12)*lado] = 0xFF0088CC;
+        s.pixeles[(cx+1) + (cy-12)*lado] = 0xFF0088CC;
+
+        return s;
+    }
+
     private static Sprite crearPantanoSuelo(int lado) {
         Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
         // Pantano: verde oscuro y fangoso
@@ -4315,6 +4874,213 @@ public final class Sprite {
                 }
             }
         }
+        return s;
+    }
+
+    // === NUEVOS SUELOS DE BIOMA ===
+
+    /**
+     * Suelo corrupto: tonos púrpura/verde enfermizo, partículas de veneno.
+     */
+    private static Sprite crearCorruptoSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        int cx = lado / 2;
+        int cy = lado / 2;
+        Random rnd = new Random(0xC0FFEE);
+        
+        // Base: púrpura oscuro enfermizo
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int r = 40, g = 15, b = 60;
+                // Variación orgánica
+                float noise = (float)(Math.sin(x * 0.3 + y * 0.5) * 0.2);
+                r = Math.max(20, Math.min(80, r + (int)(noise * 30)));
+                g = Math.max(5, Math.min(40, g + (int)(noise * 20)));
+                b = Math.max(30, Math.min(100, b + (int)(noise * 40)));
+                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        
+        // Manchas de veneno brillante
+        for (int i = 0; i < 12; i++) {
+            int mx = rnd.nextInt(lado - 4) + 2;
+            int my = rnd.nextInt(lado - 4) + 2;
+            for (int y = -2; y <= 2; y++) {
+                for (int x = -2; x <= 2; x++) {
+                    int px = mx + x, py = my + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(x*x + y*y);
+                        if (d <= 2) {
+                            int a = (int)(200 * (1.0f - d/2.0f));
+                            int r = 180, g = 0, b = 200;
+                            int idx = px + py * lado;
+                            int oldA = (s.pixeles[idx] >> 24) & 0xFF;
+                            s.pixeles[idx] = (Math.min(255, oldA + a) << 24) | (r << 16) | (g << 8) | b;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Cristales sobresalientes
+        for (int i = 0; i < 6; i++) {
+            int cx2 = cx + rnd.nextInt(lado - 8) + 4;
+            int cy2 = cy + rnd.nextInt(lado - 8) + 4;
+            if (cx2 >= 0 && cx2 < lado && cy2 >= 0 && cy2 < lado) {
+                s.pixeles[cx2 + cy2 * lado] = 0xFFE040FB;
+            }
+        }
+        
+        return s;
+    }
+
+    /**
+     * Suelo sagrado: dorado cálido, cura al jugador, partículas de luz.
+     */
+    private static Sprite crearSagradoSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        int cx = lado / 2;
+        int cy = lado / 2;
+        Random rnd = new Random(0xDEAD);
+        
+        // Base: dorado cálido
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int r = 200, g = 170, b = 80;
+                float noise = (float)(Math.sin(x * 0.4 + y * 0.3) * 0.15);
+                r = Math.max(150, Math.min(230, r + (int)(noise * 40)));
+                g = Math.max(120, Math.min(200, g + (int)(noise * 50)));
+                b = Math.max(40, Math.min(120, b + (int)(noise * 40)));
+                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        
+        // Runas de luz
+        for (int i = 0; i < 8; i++) {
+            double ang = Math.random() * Math.PI * 2;
+            double dist = 4 + Math.random() * 8;
+            int px = cx + (int)(Math.cos(ang) * dist);
+            int py = cy + (int)(Math.sin(ang) * dist);
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFFFD700;
+            }
+        }
+        
+        // Brillo central pulsante
+        for (int y = -3; y <= 3; y++) {
+            for (int x = -3; x <= 3; x++) {
+                int px = cx + x, py = cy + y;
+                if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                    float d = (float)Math.sqrt(x*x + y*y) / 3f;
+                    if (d < 1.0f) {
+                        int a = (int)(100 * (1.0f - d));
+                        int idx = px + py * lado;
+                        int oldA = (s.pixeles[idx] >> 24) & 0xFF;
+                        s.pixeles[idx] = (Math.min(255, oldA + a) << 24) | 0xFFFFFF;
+                    }
+                }
+            }
+        }
+        
+        return s;
+    }
+
+    /**
+     * Suelo de cueva: gris oscuro, estalactitas, oscuridad.
+     */
+    private static Sprite crearCuevaSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        int cx = lado / 2;
+        int cy = lado / 2;
+        Random rnd = new Random(0xCAFE);
+        
+        // Base: gris muy oscuro
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int r = 30, g = 30, b = 35;
+                float noise = (float)(Math.sin(x * 0.5 + y * 0.7) * 0.2);
+                r = Math.max(10, Math.min(60, r + (int)(noise * 30)));
+                g = Math.max(10, Math.min(60, g + (int)(noise * 30)));
+                b = Math.max(15, Math.min(65, b + (int)(noise * 30)));
+                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        
+        // Grietas oscuras
+        for (int i = 0; i < 8; i++) {
+            int mx = rnd.nextInt(lado - 4) + 2;
+            int my = rnd.nextInt(lado - 4) + 2;
+            for (int y = -1; y <= 1; y++) {
+                for (int x = -1; x <= 1; x++) {
+                    int px = mx + x, py = my + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        s.pixeles[px + py * lado] = 0xFF050505;
+                    }
+                }
+            }
+        }
+        
+        // Estalactitas/estalagmitas (puntos claros)
+        for (int i = 0; i < 10; i++) {
+            int px = rnd.nextInt(lado - 4) + 2;
+            int py = rnd.nextInt(lado - 4) + 2;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFF888899;
+            }
+        }
+        
+        return s;
+    }
+
+    /**
+     * Suelo de jardín encantado: flores, brillo, colores vivos.
+     */
+    private static Sprite crearJardinSuelo(int lado) {
+        Sprite s = new Sprite(lado, 0, 0, HojaSprites.mine);
+        int cx = lado / 2;
+        int cy = lado / 2;
+        Random rnd = new Random(0xBADF00D);
+        
+        // Base: verde vivo con variaciones
+        for (int y = 0; y < lado; y++) {
+            for (int x = 0; x < lado; x++) {
+                int r = 60, g = 140, b = 60;
+                float noise = (float)(Math.sin(x * 0.4 + y * 0.6) * 0.2);
+                r = Math.max(30, Math.min(100, r + (int)(noise * 40)));
+                g = Math.max(100, Math.min(180, g + (int)(noise * 40)));
+                b = Math.max(30, Math.min(100, b + (int)(noise * 40)));
+                s.pixeles[x + y * lado] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+        }
+        
+        // Flores de colores
+        int[] coloresFlores = {0xFFFF5252, 0xFFFFD54F, 0xFFE040FB, 0xFF40C4FF, 0xFFFFFFFF, 0xFFFFAA00};
+        for (int i = 0; i < 16; i++) {
+            int fx = rnd.nextInt(lado - 4) + 2;
+            int fy = rnd.nextInt(lado - 4) + 2;
+            int color = coloresFlores[rnd.nextInt(coloresFlores.length)];
+            for (int y = -1; y <= 1; y++) {
+                for (int x = -1; x <= 1; x++) {
+                    int px = fx + x, py = fy + y;
+                    if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                        float d = (float)Math.sqrt(x*x + y*y);
+                        if (d <= 1.5f) {
+                            s.pixeles[px + py * lado] = color;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Luciérnagas/partículas de luz
+        for (int i = 0; i < 8; i++) {
+            int px = rnd.nextInt(lado - 4) + 2;
+            int py = rnd.nextInt(lado - 4) + 2;
+            if (px >= 0 && px < lado && py >= 0 && py < lado) {
+                s.pixeles[px + py * lado] = 0xFFFFFFFF;
+            }
+        }
+        
         return s;
     }
 

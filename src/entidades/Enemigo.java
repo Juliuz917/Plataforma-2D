@@ -47,6 +47,17 @@ public class Enemigo extends Entidad {
         ESQUELETO(35, 12, 45, 1.1, 0xFFFFFF, false),     // Esqueleto: huesos, ataque a distancia, delgado
         ZOMBIE(70, 10, 35, 0.7, 0x88AA44, false),        // Zombie: lenta, mucha vida, resistente
         MURCIELAGO(25, 8, 30, 1.6, 0x442244, false),      // Murciélago: volador, rápido, atraviesa paredes
+        
+        // === NUEVOS TIPOS DE ENEMIGOS ===
+        GOLEM_PIEDRA(150, 18, 80, 0.4, 0x999999, false),    // Gólem: muy lento, inmune knockback, roca
+        NIGROMANTE(60, 10, 60, 0.8, 0x440044, false),       // Nigromante: invoca esqueletos, magia oscura
+        ELEMENTAL_FUEGO(50, 14, 55, 1.3, 0xFF6600, false),  // Elemental fuego: rápido, deja estela fuego
+        ELEMENTAL_HIELO(55, 12, 55, 0.9, 0x00CCFF, false),  // Elemental hielo: ralentiza, proyectiles hielo
+        MIMIC(80, 20, 100, 0.5, 0x8B4513, false),           // Mimic: disfrazado de cofre, emboscada
+        CABALLERO_CAIDO(90, 16, 70, 0.6, 0x663300, false),  // Caballero caído: armadura, contraataque
+        ALMA_PENADA(40, 15, 50, 1.4, 0xCCCCFF, false),      // Alma en pena: atraviesa paredes, drena vida
+        CENTINELA(70, 12, 65, 0.8, 0x555555, false),        // Centinela: torreta, dispara láser
+        
         JEFE(300, 25, 200, 1.2, 0xAA00AA, true);       // Jefe final con múltiples fases
 
         public final int vida;
@@ -119,14 +130,47 @@ public class Enemigo extends Entidad {
         }
 
         // Habilidades especiales por tipo
-        this.puedeAtravesarParedes = (tipo == TipoEnemigo.ESPECTRO);
+        this.puedeAtravesarParedes = (tipo == TipoEnemigo.ESPECTRO || tipo == TipoEnemigo.ALMA_PENADA);
         this.seCuraEnCesped = (tipo == TipoEnemigo.SILVANO);
-        this.puedeVolar = (tipo == TipoEnemigo.MURCIELAGO);
-        this.ataqueADistancia = (tipo == TipoEnemigo.ESQUELETO);
+        this.puedeVolar = (tipo == TipoEnemigo.MURCIELAGO || tipo == TipoEnemigo.ELEMENTAL_FUEGO || tipo == TipoEnemigo.ELEMENTAL_HIELO);
+        this.ataqueADistancia = (tipo == TipoEnemigo.ESQUELETO || tipo == TipoEnemigo.ARQUERO || tipo == TipoEnemigo.CENTINELA);
+        
+        // Nuevas habilidades
+        this.inmuneKnockback = (tipo == TipoEnemigo.GOLEM_PIEDRA || tipo == TipoEnemigo.TANQUE_PESADO);
+        this.invocaEsqueletos = (tipo == TipoEnemigo.NIGROMANTE);
+        this.dejaEstelaFuego = (tipo == TipoEnemigo.ELEMENTAL_FUEGO);
+        this.ralentizaGolpe = (tipo == TipoEnemigo.ELEMENTAL_HIELO);
+        this.esMimic = (tipo == TipoEnemigo.MIMIC);
+        this.mimicRevelado = false;
+        this.contraataca = (tipo == TipoEnemigo.CABALLERO_CAIDO);
+        this.drenaVida = (tipo == TipoEnemigo.ALMA_PENADA);
+        this.esTorreta = (tipo == TipoEnemigo.CENTINELA);
+        
+        // Tamaños especiales
+        if (tipo == TipoEnemigo.GOLEM_PIEDRA || tipo == TipoEnemigo.TANQUE_PESADO) {
+            this.ancho = 40;
+            this.alto = 40;
+        } else if (tipo == TipoEnemigo.MIMIC) {
+            this.ancho = 32;
+            this.alto = 32;
+        }
 
         // Asignar animación de sprite según tipo de enemigo
         this.animacion = crearAnimacionEnemigo(tipo, sprite);
     }
+    
+    // Nuevos campos para habilidades especiales
+    private boolean inmuneKnockback = false;
+    private boolean invocaEsqueletos = false;
+    private int tickInvocacionNigromante = 0;
+    private boolean dejaEstelaFuego = false;
+    private boolean ralentizaGolpe = false;
+    private boolean esMimic = false;
+    private boolean mimicRevelado = false;
+    private boolean contraataca = false;
+    private boolean drenaVida = false;
+    private boolean esTorreta = false;
+    private int tickDisparoCentinela = 0;
 
     public void setEmisorParticulas(EmisorParticulas emisor) {
         this.emisorParticulas = emisor;
@@ -364,6 +408,99 @@ public class Enemigo extends Entidad {
         if (tipo == TipoEnemigo.TANQUE_PESADO && tickKnockback > 0) {
             tickKnockback--;
             if (tickKnockback == 0) { knockbackX = 0; knockbackY = 0; }
+        }
+
+        // GOLEM_PIEDRA: inmune a knockback, deja estela de roca
+        if (tipo == TipoEnemigo.GOLEM_PIEDRA) {
+            if (tickKnockback > 0) { tickKnockback = 0; knockbackX = 0; knockbackY = 0; }
+            if (moviendose && tickIA % 10 == 0 && emisorParticulas != null) {
+                double cx = x + ancho / 2.0;
+                double cy = y + alto / 2.0;
+                emisorParticulas.emitirPolvo((float)cx, (float)cy, 20, 20, 2);
+            }
+        }
+
+        // NIGROMANTE: invoca esqueletos cada ~5 segundos
+        if (tipo == TipoEnemigo.NIGROMANTE) {
+            tickInvocacionNigromante++;
+            if (tickInvocacionNigromante >= 300 && nivelRef != null
+                    && nivelRef.getEnemigos().size() < nivelRef.getEnemigosMaximosOleada()) {
+                tickInvocacionNigromante = 0;
+                invocarEsqueleto();
+            }
+        }
+
+        // ELEMENTAL_FUEGO: deja estela de fuego, partículas de fuego al moverse
+        if (tipo == TipoEnemigo.ELEMENTAL_FUEGO) {
+            if (moviendose && emisorParticulas != null) {
+                double cx = x + ancho / 2.0;
+                double cy = y + alto / 2.0;
+                emisorParticulas.emitirFuego((float)cx, (float)cy, 3);
+            }
+            // Inmune a fuego/lava
+        }
+
+        // ELEMENTAL_HIELO: ralentiza al jugador al golpear
+        if (tipo == TipoEnemigo.ELEMENTAL_HIELO) {
+            if (emisorParticulas != null && tickIA % 15 == 0) {
+                double cx = x + ancho / 2.0;
+                double cy = y + alto / 2.0;
+                emisorParticulas.emitirNieve((float)cx, (float)cy, 20, 20, 2);
+            }
+        }
+
+        // MIMIC: se revela cuando el jugador está cerca
+        if (tipo == TipoEnemigo.MIMIC) {
+            if (!mimicRevelado && objetivo != null) {
+                double dx = objetivo.getX() - x;
+                double dy = objetivo.getY() - y;
+                double dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < 80) { // Radio de detección
+                    mimicRevelado = true;
+                    // Cambiar sprite a forma real
+                    this.sprite = Sprite.enemigoMimic != null ? Sprite.enemigoMimic : Sprite.enemigo;
+                    // Sorpresa: burst de partículas
+                    if (emisorParticulas != null) {
+                        double cx = x + ancho / 2.0;
+                        double cy = y + alto / 2.0;
+                        emisorParticulas.emitirImpacto((float)cx, (float)cy, 15);
+                        Juego.getAudio().reproducir(AudioManager.SFX_JEFE);
+                    }
+                }
+            }
+            if (!mimicRevelado) {
+                velX = 0; velY = 0; // Quieto hasta revelarse
+                return; // Saltar IA normal
+            }
+        }
+
+        // CABALLERO_CAIDO: contraataque al recibir daño
+        // (se maneja en recibirDanio)
+
+        // ALMA_PENADA: atraviesa paredes, drena vida al contacto
+        if (tipo == TipoEnemigo.ALMA_PENADA) {
+            this.puedeAtravesarParedes = true;
+            if (colisiona(objetivo) && tickAtaque >= COOLDOWN_ATAQUE) {
+                objetivo.recibirDanio(ataque);
+                // Drenar vida: curarse a sí mismo
+                vida = Math.min(vidaMaxima, vida + 3);
+                if (emisorParticulas != null) {
+                    double cx = x + ancho / 2.0;
+                    double cy = y + alto / 2.0;
+                    emisorParticulas.emitirMagia((float)cx, (float)cy, 5);
+                }
+                tickAtaque = 0;
+            }
+        }
+
+        // CENTINELA: torreta estática que dispara láser
+        if (tipo == TipoEnemigo.CENTINELA) {
+            velX = 0; velY = 0; // No se mueve
+            tickDisparoCentinela++;
+            if (tickDisparoCentinela >= 120 && objetivo != null && nivelRef != null) { // Cada 2 seg
+                tickDisparoCentinela = 0;
+                dispararLaserCentinela();
+            }
         }
 
         // Daño al jugador por contacto (con cooldown)
@@ -649,6 +786,73 @@ public class Enemigo extends Entidad {
     }
 
     /**
+     * Nigromante: invoca un esqueleto alrededor.
+     */
+    private void invocarEsqueleto() {
+        if (nivelRef == null) return;
+        double angulo = Math.random() * Math.PI * 2;
+        double dist = 50 + Math.random() * 30;
+        double sx = x + Math.cos(angulo) * dist;
+        double sy = y + Math.sin(angulo) * dist;
+        Enemigo secuaz = new Enemigo(
+            sx, sy, Sprite.enemigoEsqueleto, TipoEnemigo.ESQUELETO, objetivo, nivelRef
+        );
+        if (emisorParticulas != null) {
+            secuaz.setEmisorParticulas(emisorParticulas);
+        }
+        nivelRef.agregarEnemigoSecuaz(secuaz);
+        // Onda de invocación mágica
+        double icx = x + ancho / 2.0;
+        double icy = y + alto / 2.0;
+        OndasImpacto.ondaImpacto(icx, icy, false);
+        if (emisorParticulas != null) {
+            emisorParticulas.emitirMagia((float) icx, (float) icy, 15);
+        }
+        Pantalla pantalla = Juego.getPantalla();
+        if (pantalla != null) pantalla.activarShake(8, 5f);
+        Juego.getAudio().reproducir(AudioManager.SFX_JEFE);
+    }
+
+    /**
+     * Centinela: dispara un láser hacia el jugador.
+     */
+    private void dispararLaserCentinela() {
+        if (objetivo == null || nivelRef == null) return;
+        
+        double dx = objetivo.getX() + objetivo.getAncho() / 2.0 - (x + ancho / 2.0);
+        double dy = objetivo.getY() + objetivo.getAlto() / 2.0 - (y + alto / 2.0);
+        double dist = Math.sqrt(dx * dx + dy * dy);
+        
+        if (dist > 0 && dist < 600) { // Rango muy largo
+            dx = dx / dist;
+            dy = dy / dist;
+            Proyectil proj = new Proyectil(
+                x + ancho / 2.0, y + alto / 2.0,
+                dx, dy,
+                8.0,           // Muy rápido
+                12,            // Daño moderado
+                Sprite.flechaProyectil
+            );
+            nivelRef.agregarProyectil(proj);
+            
+            // Efecto visual: línea láser
+            if (emisorParticulas != null) {
+                double cx = x + ancho / 2.0;
+                double cy = y + alto / 2.0;
+                // Partículas a lo largo del láser
+                for (int i = 0; i < 10; i++) {
+                    double px = cx + dx * (i * 30);
+                    double py = cy + dy * (i * 30);
+                    emisorParticulas.emitirMagia((float)px, (float)py, 2);
+                }
+            }
+            Juego.getAudio().reproducir(AudioManager.SFX_DISPARO);
+            Pantalla pantalla = Juego.getPantalla();
+            if (pantalla != null) pantalla.activarShake(4, 3f);
+        }
+    }
+
+    /**
      * Crea una Animation para el tipo de enemigo dado.
      * Los slimes y tipos similares usan rotación suave para simular salto.
      * El jefe y el invocador tienen animaciones más marcadas.
@@ -687,6 +891,33 @@ public class Enemigo extends Entidad {
             case MURCIELAGO:
                 // Murciélago: aleteo rápido y nervioso
                 return Sprite.crearAnimacionSlime(sprite, 5, true);
+            
+            // === NUEVOS TIPOS ===
+            case GOLEM_PIEDRA:
+                // Gólem: casi estático, animación muy lenta
+                return Sprite.crearAnimacionSlime(sprite, 20, true);
+            case NIGROMANTE:
+                // Nigromante: flotación misteriosa
+                return Sprite.crearAnimacionSlime(sprite, 12, true);
+            case ELEMENTAL_FUEGO:
+                // Elemental fuego: llama danzante rápida
+                return Sprite.crearAnimacionSlime(sprite, 4, true);
+            case ELEMENTAL_HIELO:
+                // Elemental hielo: lento, cristales
+                return Sprite.crearAnimacionSlime(sprite, 16, true);
+            case MIMIC:
+                // Mimic: quieto hasta revelarse
+                return Sprite.crearAnimacionSlime(sprite, 30, true);
+            case CABALLERO_CAIDO:
+                // Caballero: pesado, armadura
+                return Sprite.crearAnimacionSlime(sprite, 18, true);
+            case ALMA_PENADA:
+                // Alma: etérea, flotación suave
+                return Sprite.crearAnimacionSlime(sprite, 8, true);
+            case CENTINELA:
+                // Centinela: estático, solo gira
+                return Sprite.crearAnimacionSlime(sprite, 25, true);
+                
             case ARQUERO:
             case EXPLOSIVO:
             case VENENOSO:
@@ -730,9 +961,32 @@ public class Enemigo extends Entidad {
         }
         // Aplicar knockback: el enemigo es empujado en dirección opuesta al ataque
         int fuerzaKnockback = esJefe ? 3 : 6; // Jefe resiste más el knockback
-        knockbackX = dirX * fuerzaKnockback;
-        knockbackY = dirY * fuerzaKnockback;
-        tickKnockback = 10; // Duración del knockback en frames
+        
+        // GOLEM_PIEDRA: inmune a knockback
+        if (tipo != TipoEnemigo.GOLEM_PIEDRA && !inmuneKnockback) {
+            knockbackX = dirX * fuerzaKnockback;
+            knockbackY = dirY * fuerzaKnockback;
+            tickKnockback = 10; // Duración del knockback en frames
+        }
+        
+        // CABALLERO_CAIDO: contraataque al recibir daño
+        if (tipo == TipoEnemigo.CABALLERO_CAIDO && !eliminado) {
+            // Contraataque instantáneo si el jugador está cerca
+            if (objetivo != null) {
+                double dx = objetivo.getX() - x;
+                double dy = objetivo.getY() - y;
+                double dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < 60) {
+                    objetivo.recibirDanio(ataque / 2);
+                    if (emisorParticulas != null) {
+                        double cx = x + ancho / 2.0;
+                        double cy = y + alto / 2.0;
+                        emisorParticulas.emitirChispas((float)cx, (float)cy, -dirX, -dirY, 8, false);
+                    }
+                    Juego.getAudio().reproducir(AudioManager.SFX_GOLPE);
+                }
+            }
+        }
 
         tickFlashDanio = DURACION_FLASH_DANIO; // Flash blanco al recibir daño
 

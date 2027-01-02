@@ -43,6 +43,12 @@ public class Nivel {
     public static final int TILE_PANTANO = 12; // Pantano - movimiento lento
     public static final int TILE_CRISTAL = 13; // Cristal - brilla, daño leve
     public static final int TILE_NIEBLA = 14;  // Niebla - visual
+    
+    // === NUEVOS TILES PARA BIOMA ===
+    public static final int TILE_CORRUPTO = 15;   // Tierra corrupta - daño veneno
+    public static final int TILE_SAGRADO = 16;    // Suelo sagrado - cura
+    public static final int TILE_CUEVA = 17;      // Cueva profunda - oscuridad
+    public static final int TILE_JARDIN = 18;     // Jardín encantado - flores
 
     private int ancho, alto;
     private int[] tiles;
@@ -89,6 +95,12 @@ public class Nivel {
     public static final int BIOMA_PANTANO = 5;  // Agua estancada, movimiento lento
     public static final int BIOMA_CRISTAL = 6;  // Suelo brillante, púrpura
     public static final int BIOMA_NIEBLA = 7;   // Niebla, reduce visibilidad
+    
+    // === NUEVOS BIOMA ===
+    public static final int BIOMA_CORRUPTO = 8;   // Tierra corrupta, daño por veneno, enemigos élite
+    public static final int BIOMA_SAGRADO = 9;    // Valle sagrado, cura al jugador, menos enemigos
+    public static final int BIOMA_CUEVA = 10;     // Cuevas profundas, oscuridad, enemigos sombríos
+    public static final int BIOMA_JARDIN = 11;    // Jardín encantado, flores, XP extra
 
     // Antorchas de iluminación dinámica (posición en píxeles del mundo)
     private List<int[]> antorchas;
@@ -105,6 +117,12 @@ public class Nivel {
     private Sprite[] spriteArbustoVariantes;
     private Sprite spriteMuro;
     private Sprite spriteLava;
+    
+    // === NUEVOS SPRITES PARA BIOMA ===
+    private Sprite spriteCorrupto;
+    private Sprite spriteSagrado;
+    private Sprite spriteCueva;
+    private Sprite spriteJardin;
 
     public Nivel(int ancho, int alto, Jugador jugador) {
         this.ancho = ancho;
@@ -143,6 +161,12 @@ public class Nivel {
         spriteArbustoVariantes = Sprite.arbustoVariantes;
         spriteMuro = Sprite.muro;
         spriteLava = Sprite.lavaTile != null ? Sprite.lavaTile : Sprite.agua;
+        
+        // === NUEVOS SPRITES PARA BIOMA ===
+        spriteCorrupto = Sprite.corruptoSuelo != null ? Sprite.corruptoSuelo : Sprite.pantanoSuelo;
+        spriteSagrado = Sprite.sagradoSuelo != null ? Sprite.sagradoSuelo : Sprite.bosqueSuelo;
+        spriteCueva = Sprite.cuevaSuelo != null ? Sprite.cuevaSuelo : Sprite.nieblaSuelo;
+        spriteJardin = Sprite.jardinSuelo != null ? Sprite.jardinSuelo : Sprite.bosqueSuelo;
     }
 
     /**
@@ -317,6 +341,19 @@ public class Nivel {
 
         // Bioma 7: Niebla - área mediana en la parte central derecha
         aplicarBioma(cx + 10, cy - 6, 10, 12, BIOMA_NIEBLA, cx, cy, radioSeguro);
+
+        // === NUEVOS BIOMA ===
+        // Bioma 8: Tierra Corrupta (púrpura) - esquina superior derecha lejana
+        aplicarBioma(cx + 20, cy - 20, 12, 12, BIOMA_CORRUPTO, cx, cy, radioSeguro);
+
+        // Bioma 9: Valle Sagrado (dorado/curativo) - esquina inferior izquierda lejana
+        aplicarBioma(cx - 22, cy + 20, 12, 10, BIOMA_SAGRADO, cx, cy, radioSeguro);
+
+        // Bioma 10: Cuevas Profundas (gris oscuro) - centro-izquierda
+        aplicarBioma(cx - 20, cy, 8, 12, BIOMA_CUEVA, cx, cy, radioSeguro);
+
+        // Bioma 11: Jardín Encantado (flores/brillo) - centro-derecha
+        aplicarBioma(cx + 18, cy + 2, 10, 8, BIOMA_JARDIN, cx, cy, radioSeguro);
     }
 
     /**
@@ -356,6 +393,19 @@ public class Nivel {
                         break;
                     case BIOMA_NIEBLA:
                         tiles[x + y * ancho] = TILE_NIEBLA;
+                        break;
+                    // === NUEVOS BIOMA ===
+                    case BIOMA_CORRUPTO:
+                        tiles[x + y * ancho] = TILE_CORRUPTO;
+                        break;
+                    case BIOMA_SAGRADO:
+                        tiles[x + y * ancho] = TILE_SAGRADO;
+                        break;
+                    case BIOMA_CUEVA:
+                        tiles[x + y * ancho] = TILE_CUEVA;
+                        break;
+                    case BIOMA_JARDIN:
+                        tiles[x + y * ancho] = TILE_JARDIN;
                         break;
                 }
             }
@@ -621,20 +671,56 @@ public class Nivel {
 
     private Enemigo.TipoEnemigo elegirTipoEnemigoOleada() {
         double tirada = random.nextDouble();
+        if (oleadaActual >= 15) {
+            // Oleadas muy altas: enemigos élite y nuevos tipos
+            if (tirada < 0.02) return Enemigo.TipoEnemigo.GOLEM_PIEDRA;
+            if (tirada < 0.04) return Enemigo.TipoEnemigo.NIGROMANTE;
+            if (tirada < 0.06) return Enemigo.TipoEnemigo.ELEMENTAL_FUEGO;
+            if (tirada < 0.08) return Enemigo.TipoEnemigo.ELEMENTAL_HIELO;
+            if (tirada < 0.10) return Enemigo.TipoEnemigo.MIMIC;
+            if (tirada < 0.12) return Enemigo.TipoEnemigo.CABALLERO_CAIDO;
+            if (tirada < 0.14) return Enemigo.TipoEnemigo.ALMA_PENADA;
+            if (tirada < 0.16) return Enemigo.TipoEnemigo.CENTINELA;
+            if (tirada < 0.20) return Enemigo.TipoEnemigo.MURCIELAGO;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.ESQUELETO;
+            if (tirada < 0.28) return Enemigo.TipoEnemigo.ZOMBIE;
+            if (tirada < 0.32) return Enemigo.TipoEnemigo.VENENOSO;
+            if (tirada < 0.36) return Enemigo.TipoEnemigo.EXPLOSIVO;
+            if (tirada < 0.40) return Enemigo.TipoEnemigo.ESPECTRO;
+            if (tirada < 0.44) return Enemigo.TipoEnemigo.SILVANO;
+            if (tirada < 0.48) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.52) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.56) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.60) return Enemigo.TipoEnemigo.BERSERKER;
+            if (tirada < 0.64) return Enemigo.TipoEnemigo.INVOCADOR;
+            if (tirada < 0.68) return Enemigo.TipoEnemigo.TANQUE_PESADO;
+            if (tirada < 0.76) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.84) return Enemigo.TipoEnemigo.SLIME_AZUL;
+            if (tirada < 0.92) return Enemigo.TipoEnemigo.SLIME_ROJO;
+            return Enemigo.TipoEnemigo.SLIME_VERDE;
+        }
         if (oleadaActual >= 10) {
             if (tirada < 0.03) return Enemigo.TipoEnemigo.MURCIELAGO;
             if (tirada < 0.06) return Enemigo.TipoEnemigo.ESQUELETO;
             if (tirada < 0.09) return Enemigo.TipoEnemigo.ZOMBIE;
             if (tirada < 0.12) return Enemigo.TipoEnemigo.VENENOSO;
-            if (tirada < 0.18) return Enemigo.TipoEnemigo.EXPLOSIVO;
-            if (tirada < 0.24) return Enemigo.TipoEnemigo.ESPECTRO;
-            if (tirada < 0.30) return Enemigo.TipoEnemigo.SILVANO;
-            if (tirada < 0.36) return Enemigo.TipoEnemigo.SLIME_DORADO;
-            if (tirada < 0.42) return Enemigo.TipoEnemigo.SLIME_GRIS;
-            if (tirada < 0.48) return Enemigo.TipoEnemigo.ARQUERO;
-            if (tirada < 0.54) return Enemigo.TipoEnemigo.BERSERKER;
-            if (tirada < 0.60) return Enemigo.TipoEnemigo.INVOCADOR;
-            if (tirada < 0.66) return Enemigo.TipoEnemigo.TANQUE_PESADO;
+            if (tirada < 0.15) return Enemigo.TipoEnemigo.EXPLOSIVO;
+            if (tirada < 0.18) return Enemigo.TipoEnemigo.ESPECTRO;
+            if (tirada < 0.21) return Enemigo.TipoEnemigo.SILVANO;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.27) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.30) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.33) return Enemigo.TipoEnemigo.BERSERKER;
+            if (tirada < 0.36) return Enemigo.TipoEnemigo.INVOCADOR;
+            if (tirada < 0.39) return Enemigo.TipoEnemigo.TANQUE_PESADO;
+            if (tirada < 0.42) return Enemigo.TipoEnemigo.ELEMENTAL_FUEGO;
+            if (tirada < 0.45) return Enemigo.TipoEnemigo.ELEMENTAL_HIELO;
+            if (tirada < 0.48) return Enemigo.TipoEnemigo.MIMIC;
+            if (tirada < 0.51) return Enemigo.TipoEnemigo.CABALLERO_CAIDO;
+            if (tirada < 0.54) return Enemigo.TipoEnemigo.ALMA_PENADA;
+            if (tirada < 0.57) return Enemigo.TipoEnemigo.CENTINELA;
+            if (tirada < 0.60) return Enemigo.TipoEnemigo.GOLEM_PIEDRA;
+            if (tirada < 0.66) return Enemigo.TipoEnemigo.NIGROMANTE;
             if (tirada < 0.74) return Enemigo.TipoEnemigo.SLIME_NEGRO;
             if (tirada < 0.84) return Enemigo.TipoEnemigo.SLIME_AZUL;
             if (tirada < 0.94) return Enemigo.TipoEnemigo.SLIME_ROJO;
@@ -644,9 +730,14 @@ public class Nivel {
             if (tirada < 0.04) return Enemigo.TipoEnemigo.MURCIELAGO;
             if (tirada < 0.08) return Enemigo.TipoEnemigo.ESQUELETO;
             if (tirada < 0.12) return Enemigo.TipoEnemigo.ZOMBIE;
-            if (tirada < 0.16) return Enemigo.TipoEnemigo.SLIME_DORADO;
-            if (tirada < 0.24) return Enemigo.TipoEnemigo.SLIME_GRIS;
-            if (tirada < 0.34) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.15) return Enemigo.TipoEnemigo.SLIME_DORADO;
+            if (tirada < 0.18) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.21) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.BERSERKER;
+            if (tirada < 0.27) return Enemigo.TipoEnemigo.INVOCADOR;
+            if (tirada < 0.30) return Enemigo.TipoEnemigo.TANQUE_PESADO;
+            if (tirada < 0.33) return Enemigo.TipoEnemigo.ELEMENTAL_FUEGO;
+            if (tirada < 0.36) return Enemigo.TipoEnemigo.ELEMENTAL_HIELO;
             if (tirada < 0.46) return Enemigo.TipoEnemigo.SLIME_NEGRO;
             if (tirada < 0.60) return Enemigo.TipoEnemigo.SLIME_AZUL;
             if (tirada < 0.84) return Enemigo.TipoEnemigo.SLIME_ROJO;
@@ -654,23 +745,31 @@ public class Nivel {
         }
         if (oleadaActual >= 6) {
             if (tirada < 0.06) return Enemigo.TipoEnemigo.MURCIELAGO; // Murciélago: volador, rápido
-            if (tirada < 0.12) return Enemigo.TipoEnemigo.SLIME_GRIS;
-            if (tirada < 0.24) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.10) return Enemigo.TipoEnemigo.SLIME_GRIS;
+            if (tirada < 0.14) return Enemigo.TipoEnemigo.ARQUERO;
+            if (tirada < 0.18) return Enemigo.TipoEnemigo.BERSERKER;
+            if (tirada < 0.22) return Enemigo.TipoEnemigo.INVOCADOR;
+            if (tirada < 0.26) return Enemigo.TipoEnemigo.TANQUE_PESADO;
             if (tirada < 0.42) return Enemigo.TipoEnemigo.SLIME_NEGRO;
             if (tirada < 0.60) return Enemigo.TipoEnemigo.SLIME_AZUL;
             if (tirada < 0.85) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
         }
         if (oleadaActual >= 5) {
-            if (tirada < 0.08) return Enemigo.TipoEnemigo.ESQUELETO; // Esqueleto: ataque a distancia
+            if (tirada < 0.08) return Enemigo.TipoEnemigo.SLIME_GRIS; // Tanque, mucha vida
+            if (tirada < 0.12) return Enemigo.TipoEnemigo.ESQUELETO; // Esqueleto: ataque a distancia
             if (tirada < 0.16) return Enemigo.TipoEnemigo.ZOMBIE;
-            if (tirada < 0.24) return Enemigo.TipoEnemigo.SLIME_NEGRO;
+            if (tirada < 0.20) return Enemigo.TipoEnemigo.MIMIC;
+            if (tirada < 0.24) return Enemigo.TipoEnemigo.ARQUERO;
             if (tirada < 0.40) return Enemigo.TipoEnemigo.SLIME_AZUL;
             if (tirada < 0.70) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
         }
         if (oleadaActual >= 4) {
             if (tirada < 0.10) return Enemigo.TipoEnemigo.ZOMBIE; // Zombie lento y resistente
+            if (tirada < 0.14) return Enemigo.TipoEnemigo.MIMIC;
+            if (tirada < 0.18) return Enemigo.TipoEnemigo.CABALLERO_CAIDO;
+            if (tirada < 0.22) return Enemigo.TipoEnemigo.ARQUERO;
             if (tirada < 0.25) return Enemigo.TipoEnemigo.SLIME_AZUL;
             if (tirada < 0.60) return Enemigo.TipoEnemigo.SLIME_ROJO;
             return Enemigo.TipoEnemigo.SLIME_VERDE;
@@ -966,6 +1065,11 @@ public class Nivel {
             case TILE_CRISTAL: return Sprite.cristalSuelo != null ? Sprite.cristalSuelo : obtenerSpriteCesped(tx, ty);
             case TILE_NIEBLA: return Sprite.nieblaSuelo != null ? Sprite.nieblaSuelo : obtenerSpriteCesped(tx, ty);
             case TILE_ARBUSTO: return spriteArbusto;
+            // === NUEVOS BIOMA ===
+            case TILE_CORRUPTO: return spriteCorrupto;
+            case TILE_SAGRADO: return spriteSagrado;
+            case TILE_CUEVA: return spriteCueva;
+            case TILE_JARDIN: return spriteJardin;
             default: return obtenerSpriteCesped(tx, ty);
         }
     }
