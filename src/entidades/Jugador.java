@@ -838,6 +838,10 @@ public class Jugador extends Entidad {
     public boolean tienePowerUpDaño() { return tickPowerUpDaño > 0; }
     public boolean tienePowerUpAtaqueRapido() { return tickPowerUpAtaqueRapido > 0; }
 
+    public int getTickPowerUpVelocidad() { return tickPowerUpVelocidad; }
+    public int getTickPowerUpDaño() { return tickPowerUpDaño; }
+    public int getTickPowerUpAtaqueRapido() { return tickPowerUpAtaqueRapido; }
+
     // --- Emisor de partículas ---
     public EmisorParticulas getEmisorParticulas() { return emisorParticulas; }
 

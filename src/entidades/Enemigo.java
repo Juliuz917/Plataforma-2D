@@ -828,6 +828,30 @@ public class Enemigo extends Entidad {
     public boolean atraviesaParedes() { return puedeAtravesarParedes; }
     public boolean puedeVolar() { return puedeVolar; }
 
+    public String getNombreTipo() {
+        return switch (tipo) {
+            case SLIME_VERDE -> "SLIME VERDE";
+            case SLIME_ROJO -> "SLIME ROJO";
+            case SLIME_NEGRO -> "SLIME NEGRO";
+            case SLIME_AZUL -> "SLIME AZUL";
+            case SLIME_GRIS -> "SLIME GRIS";
+            case SLIME_DORADO -> "SLIME DORADO";
+            case ARQUERO -> "ARQUERO";
+            case VENENOSO -> "VENENOSO";
+            case EXPLOSIVO -> "EXPLOSIVO";
+            case ESPECTRO -> "ESPECTRO";
+            case SILVANO -> "SILVANO";
+            case BERSERKER -> "BERSERKER";
+            case INVOCADOR -> "INVOCADOR";
+            case TANQUE_PESADO -> "TANQUE PESADO";
+            case ESQUELETO -> "ESQUELETO";
+            case ZOMBIE -> "ZOMBIE";
+            case MURCIELAGO -> "MURCIÉLAGO";
+            case JEFE -> "JEFE FINAL";
+            default -> "ENEMIGO";
+        };
+    }
+
     @Override
     public void construirRenderState(RenderState rs, Pantalla pantalla) {
         // 1. Sombra bajo el enemigo (más alpha para jefe)

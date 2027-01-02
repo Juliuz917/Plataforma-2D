@@ -360,6 +360,26 @@ public class EstadoJugando extends EstadoJuego {
         EstiloUI.texto(rs, consejos[consejoIdx], panelCtlX + 14, panelInfY + 53, EstiloUI.TEXTO_APAGADO, 1);
         EstiloUI.texto(rs, consejos[1 - consejoIdx], panelCtlX + 14, panelInfY + 67, EstiloUI.TEXTO_APAGADO, 1);
 
+        // ==================== POWER-UPS ACTIVOS (derecha, sobre panel controles) ====================
+        int puX = panelCtlX;
+        int puY = panelInfY - 48;
+        int puIdx = 0;
+        if (jugador.tienePowerUpVelocidad()) {
+            EstiloUI.panelAcento(rs, puX, puY - puIdx * 16, 268, 14, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ACENTO);
+            EstiloUI.texto(rs, "⚡ VELOCIDAD: " + (jugador.getTickPowerUpVelocidad() / 60) + "s", puX + 14, puY - puIdx * 16 + 3, EstiloUI.ACENTO, 1);
+            puIdx++;
+        }
+        if (jugador.tienePowerUpDaño()) {
+            EstiloUI.panelAcento(rs, puX, puY - puIdx * 16, 268, 14, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ROJO);
+            EstiloUI.texto(rs, "💥 DAÑO x1.5: " + (jugador.getTickPowerUpDaño() / 60) + "s", puX + 14, puY - puIdx * 16 + 3, EstiloUI.ROJO, 1);
+            puIdx++;
+        }
+        if (jugador.tienePowerUpAtaqueRapido()) {
+            EstiloUI.panelAcento(rs, puX, puY - puIdx * 16, 268, 14, EstiloUI.PANEL, EstiloUI.BORDE, EstiloUI.ORO);
+            EstiloUI.texto(rs, "⚔ ATAQUE RÁPIDO: " + (jugador.getTickPowerUpAtaqueRapido() / 60) + "s", puX + 14, puY - puIdx * 16 + 3, EstiloUI.ORO, 1);
+            puIdx++;
+        }
+
         // ==================== INDICADORES CENTRALES ====================
         int centroX = w / 2;
 
@@ -393,11 +413,19 @@ public class EstadoJugando extends EstadoJuego {
                 EstiloUI.ACENTO, EstiloUI.ACENTO_OSCURO, 0xFF10101C, 0xFF2A2A40);
         }
 
-        // Aviso de jefe
+        // Aviso de jefe + barra de vida
         for (Enemigo enemigo : nivel.getEnemigos()) {
             if (enemigo.esJefe()) {
                 int colorJefe = EstiloUI.mezclar(0xFFFF3344, 0xFFFFAA55, pulso);
                 EstiloUI.textoCentrado(rs, "¡JEFE DETECTADO!", centroX, 108, colorJefe, 2);
+
+                // Barra de vida del jefe
+                int vidaJefe = Math.max(0, enemigo.getVida());
+                int vidaMaxJefe = Math.max(1, enemigo.getVidaMaxima());
+                double vidaJefePct = (double) vidaJefe / vidaMaxJefe;
+                EstiloUI.barra(rs, centroX - 150, 128, 300, 12, vidaJefePct,
+                    EstiloUI.ROJO, EstiloUI.ROJO_OSCURO, 0xFF10101C, 0xFF2A2A40);
+                EstiloUI.textoCentrado(rs, enemigo.getNombreTipo() + "  " + vidaJefe + " / " + vidaMaxJefe, centroX, 148, EstiloUI.BLANCO, 1);
 
                 // Anuncio de fase del jefe (deslizamiento con ease-out)
                 if (tickAnuncioFaseJefe > 0) {
