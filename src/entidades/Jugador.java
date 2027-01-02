@@ -16,7 +16,13 @@ import java.util.List;
 
 public class Jugador extends Entidad {
     private Teclado teclado;
-    private double velocidad = 2.2;
+    // --- Físicas de movimiento con aceleración/fricción (game feel) ---
+    private double velocidad = 2.2;           // Velocidad máxima
+    private double velX = 0, velY = 0;        // Velocidad actual (con inercia)
+    private final double ACELERACION = 0.35;  // Qué tan rápido se acelera
+    private final double FRICCION = 0.78;     // Qué tan rápido se detiene (0 = sin fricción, 1 = detención inmediata)
+    private boolean inputX = false, inputY = false;
+
     private int vida = 100;
     private int vidaMaxima = 100;
     private int ataque = 10;
@@ -131,33 +137,39 @@ public class Jugador extends Entidad {
             squash -= 0.12f;
             if (squash < 0f) squash = 0f;
         }
-        double dx = 0, dy = 0;
         double velEfectiva = velocidad + bonusVelocidad;
+        double ax = 0, ay = 0;
 
-        // --- Movimiento ---
-        if (teclado.arriba) {
-            dy = -velEfectiva;
-            direccion = 3;
-            moviendose = true;
-        }
-        if (teclado.abajo) {
-            dy = velEfectiva;
-            direccion = 0;
-            moviendose = true;
-        }
-        if (teclado.izquierda) {
-            dx = -velEfectiva;
-            direccion = 1;
-            moviendose = true;
-        }
-        if (teclado.derecha) {
-            dx = velEfectiva;
-            direccion = 2;
-            moviendose = true;
+        // --- Movimiento con aceleración y fricción (game feel) ---
+        inputX = teclado.izquierda || teclado.derecha;
+        inputY = teclado.arriba || teclado.abajo;
+
+        if (teclado.arriba) { ay = -ACELERACION; direccion = 3; moviendose = true; }
+        if (teclado.abajo)  { ay = ACELERACION; direccion = 0; moviendose = true; }
+        if (teclado.izquierda) { ax = -ACELERACION; direccion = 1; moviendose = true; }
+        if (teclado.derecha)   { ax = ACELERACION; direccion = 2; moviendose = true; }
+
+        // Aplicar aceleración
+        velX += ax;
+        velY += ay;
+
+        // Aplicar fricción cuando no hay input en ese eje
+        if (!inputX) velX *= FRICCION;
+        if (!inputY) velY *= FRICCION;
+
+        // Limitar velocidad máxima
+        double velocidadActual = Math.sqrt(velX * velX + velY * velY);
+        if (velocidadActual > velEfectiva) {
+            velX = (velX / velocidadActual) * velEfectiva;
+            velY = (velY / velocidadActual) * velEfectiva;
         }
 
-        // Dash con Shift (si está disponible y no en cooldown)
-        boolean dashTeclado = teclado.shiftPresionado && tickDash == 0 && (dx != 0 || dy != 0);
+        // Detener movimiento casi nulo (evitar jitter)
+        if (Math.abs(velX) < 0.01) velX = 0;
+        if (Math.abs(velY) < 0.01) velY = 0;
+
+        // Dash con Shift (sobrescribe velocidad momentáneamente)
+        boolean dashTeclado = teclado.shiftPresionado && tickDash == 0 && (velX != 0 || velY != 0);
         if (dashTeclado) {
             dashActivo = true;
             squash = 1f;
@@ -165,8 +177,8 @@ public class Jugador extends Entidad {
             tickDash = getCooldownDashEfectivo();
             historialDash.clear();
             double dashMult = getDistanciaDashEfectiva();
-            dx *= dashMult;
-            dy *= dashMult;
+            velX *= dashMult;
+            velY *= dashMult;
             // Pequeña invencibilidad durante el dash
             tickInvencibilidad = 10;
             Juego.getAudio().reproducir(AudioManager.SFX_DASH);
@@ -180,14 +192,8 @@ public class Jugador extends Entidad {
             }
         }
 
-        // Normalizar diagonal
-        if (dx != 0 && dy != 0) {
-            dx *= 0.7071;
-            dy *= 0.7071;
-        }
-
-        x += dx;
-        y += dy;
+        x += velX;
+        y += velY;
 
         // --- Knockback: empuje lejos de la fuente del golpe (prioridad sobre movimiento) ---
         if (tickKnockback > 0) {
