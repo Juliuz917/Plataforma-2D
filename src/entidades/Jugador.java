@@ -642,6 +642,13 @@ public class Jugador extends Entidad {
                 if (esCritico) {
                     // NUEVO: Efecto crítico épico
                     emisorParticulas.emitirCritico((float)ex, (float)ey, kx, ky);
+                    // Efecto de pantalla: flash dorado + chromatic aberration para crítico
+                    Pantalla pCrit = Juego.getPantalla();
+                    if (pCrit != null) {
+                        pCrit.getPostProceso().triggerFlash(0.6f, new java.awt.Color(255, 215, 0, 255));
+                        pCrit.getPostProceso().triggerChromaticAberration(0.5f);
+                        pCrit.activarShakeDireccional((float)kx, (float)ky, 7.0f);
+                    }
                 }
             }
             

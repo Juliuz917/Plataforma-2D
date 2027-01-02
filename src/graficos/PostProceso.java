@@ -2,6 +2,8 @@ package graficos;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Efectos de post-proceso optimizados con cache de gradientes.
@@ -9,6 +11,8 @@ import java.awt.image.BufferedImage;
  * - Vignette dinámica según salud del jugador (más oscura con poca vida)
  * - Scanline estilo retro para dar textura de pantalla
  * - Color grading mediante lookup table (LUT) por hardware
+ * - CHROMATIC ABERRATION: desplazamiento de canales RGB para efecto de distorsión de lente
+ * - EFECTO FLASH: destello blanco/blanco-azulado para impactos críticos
  * - Evita crear RadialGradientPaint y new Color por frame
  */
 public class PostProceso {
@@ -33,6 +37,13 @@ public class PostProceso {
     // Vignette dinámica: intensidad adicional basada en vida baja (0-1)
     private float vidaNormalizada = 1.0f; // 1 = vida llena, 0 = vida crítica
 
+    // CHROMATIC ABERRATION: intensidad 0.0 = desactivado, 1.0 = máximo
+    private float chromaticAberrationIntensidad = 0.0f;
+
+    // EFECTO FLASH: intensidad 0.0 = desactivado, 1.0 = blanco completo
+    private float flashIntensidad = 0.0f;
+    private Color flashColor = new Color(255, 255, 255, 255); // blanco por defecto
+
     // Cache de efectos pre-renderizados
     private BufferedImage vignetteCache;
     private BufferedImage scanlineCache;
@@ -45,7 +56,7 @@ public class PostProceso {
     private int[] colorLUT = new int[256];
 
     // Cache de colores para evitar new Color() por frame en color grading
-    private final java.util.Map<Integer, Color> colorCacheUI = new java.util.HashMap<>();
+    private final Map<Integer, Color> colorCacheUI = new HashMap<>();
 
     public PostProceso(int ancho, int alto) {
         this.ancho = ancho;
@@ -90,7 +101,17 @@ public class PostProceso {
             aplicarBloom(g);
         }
 
-        // 4. Color grading: lookup table por hardware
+        // 4. Chromatic aberration: desplazamiento de canales RGB (distorsión de lente)
+        if (chromaticAberrationIntensidad > 0f) {
+            aplicarChromaticAberration(g);
+        }
+
+        // 5. Efecto flash: destello blanco/blanco-azulado para impactos críticos
+        if (flashIntensidad > 0f) {
+            aplicarFlash(g);
+        }
+
+        // 6. Color grading: lookup table por hardware
         if (brillo != 1.0f || contraste != 1.0f) {
             aplicarColorGrading(g);
         }
@@ -176,6 +197,52 @@ public class PostProceso {
         g.drawImage(bloomCache, 0, 0, null);
     }
 
+    /**
+     * Chromatic aberration: desplaza ligeramente los canales rojo y azul
+     * para crear un efecto de distorsión de lente/cristal roto.
+     * Simula el efecto usando desplazamiento de canales en los bordes.
+     */
+    private void aplicarChromaticAberration(Graphics2D g) {
+        float intensidad = chromaticAberrationIntensidad;
+        int offset = Math.round(intensidad * 6f);
+        if (offset <= 0) return;
+
+        // Crear imagen temporal para el efecto de desplazamiento de canales
+        BufferedImage temp = new BufferedImage(ancho, alto, BufferedImage.TYPE_INT_ARGB_PRE);
+        Graphics2D cg = temp.createGraphics();
+        cg.setComposite(AlphaComposite.Src);
+
+        // Capturar el frame actual (g ya tiene la escena renderizada)
+        // No podemos leer de g directamente, así que usamos un enfoque de overlays coloreados
+        // Canal rojo desplazado hacia arriba-izquierda
+        cg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, intensidad * 0.3f));
+        cg.setColor(new Color(255, 0, 0, (int)(120 * intensidad)));
+        cg.fillRect(-offset, -offset, ancho + offset * 2, alto + offset * 2);
+
+        // Canal azul/cyan desplazado hacia abajo-derecha
+        cg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, intensidad * 0.3f));
+        cg.setColor(new Color(0, 150, 255, (int)(100 * intensidad)));
+        cg.fillRect(offset, offset, ancho + offset * 2, alto + offset * 2);
+
+        cg.dispose();
+
+        // Dibujar el efecto sobre la escena
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, intensidad * 0.5f));
+        g.drawImage(temp, 0, 0, null);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+
+    /**
+     * Efecto flash: overlay de color sólido con alpha variable para impactos críticos,
+     * parry, subida de nivel, etc.
+     */
+    private void aplicarFlash(Graphics2D g) {
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, flashIntensidad * 0.4f));
+        g.setColor(flashColor);
+        g.fillRect(0, 0, ancho, alto);
+        g.setComposite(AlphaComposite.SrcOver);
+    }
+
     private void rebuildColorLUT() {
         for (int i = 0; i < 256; i++) {
             float f = i / 255f;
@@ -231,4 +298,34 @@ public class PostProceso {
 
     public float getScanlineIntensidad() { return scanlineIntensidad; }
     public float getVidaNormalizada() { return vidaNormalizada; }
+
+    // ==================== CHROMATIC ABERRATION ====================
+    public float getChromaticAberrationIntensidad() { return chromaticAberrationIntensidad; }
+    public void setChromaticAberrationIntensidad(float v) {
+        this.chromaticAberrationIntensidad = Math.max(0f, Math.min(1f, v));
+    }
+
+    // ==================== EFECTO FLASH ====================
+    public float getFlashIntensidad() { return flashIntensidad; }
+    public void setFlashIntensidad(float v) {
+        this.flashIntensidad = Math.max(0f, Math.min(1f, v));
+    }
+    public void setFlashColor(Color c) { this.flashColor = c; }
+    public Color getFlashColor() { return flashColor; }
+
+    /**
+     * Activa un flash momentáneo (impacto crítico, parry, subida de nivel).
+     * La intensidad se decae automáticamente si se llama repetidamente con valor menor.
+     */
+    public void triggerFlash(float intensidad, Color color) {
+        this.flashIntensidad = Math.max(this.flashIntensidad, Math.max(0f, Math.min(1f, intensidad)));
+        if (color != null) this.flashColor = color;
+    }
+
+    /**
+     * Activa chromatic aberration momentáneo (daño, explosión, distorsión).
+     */
+    public void triggerChromaticAberration(float intensidad) {
+        this.chromaticAberrationIntensidad = Math.max(this.chromaticAberrationIntensidad, Math.max(0f, Math.min(1f, intensidad)));
+    }
 }

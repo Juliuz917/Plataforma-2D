@@ -463,6 +463,20 @@ public class Pantalla {
         shakeTrauma = Math.min(1.0f, shakeTrauma + nuevoTrauma);
     }
     
+    /**
+     * Activa screen shake direccional (ej. impacto desde un lado).
+     * @param direccionX componente X de la dirección del impacto (-1 a 1)
+     * @param direccionY componente Y de la dirección del impacto (-1 a 1)
+     * @param intensidad fuerza del shake (0-10+)
+     */
+    public synchronized void activarShakeDireccional(float direccionX, float direccionY, float intensidad) {
+        float nuevoTrauma = Math.min(1.0f, intensidad / 10.0f);
+        shakeTrauma = Math.min(1.0f, shakeTrauma + nuevoTrauma);
+        // Guardar dirección para sesgo del shake
+        shakeDirX = direccionX;
+        shakeDirY = direccionY;
+    }
+    
     public synchronized void actualizarShake() {
         // Decaimiento exponencial del trauma
         shakeTrauma *= SHAKE_TRAUMA_DECAY;
@@ -470,6 +484,8 @@ public class Pantalla {
             shakeTrauma = 0f;
             shakeOffsetX = 0f;
             shakeOffsetY = 0f;
+            shakeDirX = 0f;
+            shakeDirY = 0f;
             return;
         }
         
@@ -477,12 +493,25 @@ public class Pantalla {
         float intensidad = shakeTrauma * shakeTrauma;
         float offset = SHAKE_INTENSIDAD_BASE * intensidad;
         
-        shakeOffsetX = (shakeRandom.nextFloat() - 0.5f) * 2.0f * offset;
-        shakeOffsetY = (shakeRandom.nextFloat() - 0.5f) * 2.0f * offset;
+        // Shake aleatorio con sesgo direccional
+        float rx = (shakeRandom.nextFloat() - 0.5f) * 2.0f;
+        float ry = (shakeRandom.nextFloat() - 0.5f) * 2.0f;
+        
+        // Aplicar sesgo direccional (el shake tiende a ir en la dirección del impacto)
+        shakeOffsetX = (rx + shakeDirX * 0.5f) * offset;
+        shakeOffsetY = (ry + shakeDirY * 0.5f) * offset;
+        
+        // Pequeña rotación simulada (desplazamiento diferencial en esquinas)
+        // No se puede rotar fácilmente en el pipeline actual, pero el offset diferencial
+        // da una sensación de "golpe" más realista.
     }
     
     public synchronized int obtenerShakeX() { return (int)shakeOffsetX; }
     public synchronized int obtenerShakeY() { return (int)shakeOffsetY; }
+    
+    // Dirección del shake para sesgo (impacto desde un lado)
+    private float shakeDirX = 0f;
+    private float shakeDirY = 0f;
     
     // ==================== FADE TRANSITION ====================
     

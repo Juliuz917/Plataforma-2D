@@ -165,6 +165,9 @@ public class EstadoJugando extends EstadoJuego {
             activarFlashDanio();
             // Shake: 10 frames, intensidad 5.0 (física de resorte)
             pantalla.activarShake(10, 5.0f);
+            // Chromatic aberration + flash rojo para daño recibido
+            pantalla.getPostProceso().triggerChromaticAberration(0.6f);
+            pantalla.getPostProceso().triggerFlash(0.5f, new java.awt.Color(255, 80, 80, 255));
             Juego.getAudio().reproducir(AudioManager.SFX_DAÑO_JUGADOR);
         }
         vidaPrevia = jugador.getVida();
@@ -177,6 +180,9 @@ public class EstadoJugando extends EstadoJuego {
         if (oleadaActual != oleadaPrevia) {
             tickAnuncioOleada = 180; // 3 segundos de anuncio
             Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
+            // Flash dorado + chromatic aberration para nueva oleada
+            pantalla.getPostProceso().triggerFlash(0.4f, new java.awt.Color(255, 215, 0, 255));
+            pantalla.getPostProceso().triggerChromaticAberration(0.3f);
         }
         oleadaPrevia = oleadaActual;
 
@@ -192,6 +198,10 @@ public class EstadoJugando extends EstadoJuego {
                 if (faseActual != faseJefePrevia && faseActual > 0) {
                     tickAnuncioFaseJefe = 180; // 3 segundos de anuncio
                     Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
+                    // Flash intenso + chromatic aberration para cambio de fase de jefe
+                    pantalla.getPostProceso().triggerFlash(0.8f, new java.awt.Color(255, 50, 50, 255));
+                    pantalla.getPostProceso().triggerChromaticAberration(0.8f);
+                    pantalla.activarShake(20, 8.0f);
                 }
                 faseJefePrevia = faseActual;
                 break;
