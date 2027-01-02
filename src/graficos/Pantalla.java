@@ -36,15 +36,12 @@ public class Pantalla {
     // Caché de tiles renderizados (Sprite -> BufferedImage)
     private final Map<Sprite, BufferedImage> cacheTiles = new IdentityHashMap<>();
     
-    // Screen shake - física de resorte suave
-    private int shakeDuracion = 0;
-    private float shakeIntensidad = 0f;
+    // Screen shake - modelo de trauma (trauma * trauma para punch inicial y decaimiento suave)
+    private float shakeTrauma = 0f; // 0.0 a 1.0
     private float shakeOffsetX = 0f;
     private float shakeOffsetY = 0f;
-    private float shakeVelX = 0f;
-    private float shakeVelY = 0f;
-    private static final float SHAKE_AMORTIGUACION = 0.85f;
-    private static final float SHAKE_RIGIDEZ = 0.3f;
+    private static final float SHAKE_INTENSIDAD_BASE = 12f; // píxeles máximos de offset
+    private static final float SHAKE_TRAUMA_DECAY = 0.92f; // decaimiento por frame
     private final Random shakeRandom = new Random();
     
     // Fade transition
@@ -460,44 +457,28 @@ public class Pantalla {
     // ==================== SCREEN SHAKE - FÍSICA DE RESORTE SUAVE ====================
     
     public synchronized void activarShake(int duracionFrames, float intensidad) {
-        this.shakeDuracion = duracionFrames;
-        this.shakeIntensidad = intensidad;
-        shakeVelX = (shakeRandom.nextFloat() - 0.5f) * 2.0f * intensidad;
-        shakeVelY = (shakeRandom.nextFloat() - 0.5f) * 2.0f * intensidad;
+        // Convertir intensidad a trauma (0-1): intensidad 10 = trauma 1.0 (máximo)
+        float nuevoTrauma = Math.min(1.0f, intensidad / 10.0f);
+        // Acumular trauma (no reemplazar, para permitir golpes consecutivos)
+        shakeTrauma = Math.min(1.0f, shakeTrauma + nuevoTrauma);
     }
     
     public synchronized void actualizarShake() {
-        if (shakeDuracion > 0) {
-            float fuerzaX = -SHAKE_RIGIDEZ * shakeOffsetX - (1f - SHAKE_AMORTIGUACION) * shakeVelX;
-            float fuerzaY = -SHAKE_RIGIDEZ * shakeOffsetY - (1f - SHAKE_AMORTIGUACION) * shakeVelY;
-            
-            float ruido = shakeIntensidad * 0.1f;
-            fuerzaX += (shakeRandom.nextFloat() - 0.5f) * 2.0f * ruido;
-            fuerzaY += (shakeRandom.nextFloat() - 0.5f) * 2.0f * ruido;
-            
-            shakeVelX += fuerzaX;
-            shakeVelY += fuerzaY;
-            shakeVelX *= SHAKE_AMORTIGUACION;
-            shakeVelY *= SHAKE_AMORTIGUACION;
-            shakeOffsetX += shakeVelX;
-            shakeOffsetY += shakeVelY;
-            
-            shakeDuracion--;
-            if (shakeDuracion == 0) {
-                shakeOffsetX = 0;
-                shakeOffsetY = 0;
-                shakeVelX = 0;
-                shakeVelY = 0;
-            }
-        } else {
-            if (Math.abs(shakeOffsetX) > 0.1f || Math.abs(shakeOffsetY) > 0.1f) {
-                shakeOffsetX *= 0.9f;
-                shakeOffsetY *= 0.9f;
-            } else {
-                shakeOffsetX = 0;
-                shakeOffsetY = 0;
-            }
+        // Decaimiento exponencial del trauma
+        shakeTrauma *= SHAKE_TRAUMA_DECAY;
+        if (shakeTrauma < 0.01f) {
+            shakeTrauma = 0f;
+            shakeOffsetX = 0f;
+            shakeOffsetY = 0f;
+            return;
         }
+        
+        // Intensidad del shake: trauma * trauma (cuadrático = punch inicial fuerte, decaimiento suave)
+        float intensidad = shakeTrauma * shakeTrauma;
+        float offset = SHAKE_INTENSIDAD_BASE * intensidad;
+        
+        shakeOffsetX = (shakeRandom.nextFloat() - 0.5f) * 2.0f * offset;
+        shakeOffsetY = (shakeRandom.nextFloat() - 0.5f) * 2.0f * offset;
     }
     
     public synchronized int obtenerShakeX() { return (int)shakeOffsetX; }
