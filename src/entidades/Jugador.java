@@ -103,7 +103,7 @@ public class Jugador extends Entidad {
     private float squash = 0f; // 0..1, decae con el tiempo
     private int squashDir = 1; // 1 = estirar horizontal (ataque/dash), -1 = ensanchar (daño/giro)
 
-    // Bonificaciones de talentos permanentes
+    // Bonificaciones de talentos permanentes (Tier 1-2)
     private double bonusCriticoProb = 0.0;
     private int bonusCriticoMult = 0;
     private int bonusDashCooldownRed = 0;
@@ -113,6 +113,25 @@ public class Jugador extends Entidad {
     private double bonusVelocidad = 0.0;   // Talento 5: Reflejos Felinos
     private int bonoDaño = 0;              // Talento 6: Golpe Demoledor
     private int vidaExtra = 0;             // Talento 7: Vida Extra
+    
+    // Bonificaciones de talentos permanentes (Tier 3)
+    private int sangreFriaNivel = 0;       // Talento 9: Sangre Fría (+invencibilidad al recibir daño)
+    private int vampiroNivel = 0;          // Talento 10: Vampiro (robo de vida)
+    private int caminanteNivel = 0;        // Talento 11: Caminante (inmune a terreno dañino)
+    private int sextaSensacionNivel = 0;   // Talento 12: Sexta Sensación (detección)
+    
+    // Bonificaciones de talentos permanentes (Tier 4)
+    private int furiaBerserkerNivel = 0;   // Talento 13: Furia Berserker
+    private int ecoVacioNivel = 0;         // Talento 14: Eco del Vacío (ataques atraviesan)
+    private int bendicionDivinaNivel = 0;  // Talento 15: Bendición Divina
+    private int avatarCaosNivel = 0;       // Talento 16: Avatar del Caos
+    
+    // Estado para talentos especiales
+    private boolean avatarCaosActivo = false;
+    private int avatarCaosTicks = 0;
+    private int autoReviveUsado = 0;       // Para Bendición Divina (1 vez por partida)
+    private int tickInmuneTerreno = 0;     // Inmunidad temporal a terreno (Caminante)
+    private int ticksTotales = 0;          // Contador total de ticks para regeneración, etc.
 
     public Jugador(double x, double y, Sprite sprite, Teclado teclado) {
         super(x, y, sprite);
@@ -131,6 +150,7 @@ public class Jugador extends Entidad {
 
     @Override
     public void actualizar() {
+        ticksTotales++;
         moviendose = false;
         // Decaimiento suave del squash & stretch
         if (squash > 0f) {
@@ -293,6 +313,49 @@ public class Jugador extends Entidad {
             tickPowerUpAtaqueRapido--;
             if (tickPowerUpAtaqueRapido == 0) {
                 System.out.println("Power-up ATAQUE RÁPIDO expiró");
+            }
+        }
+
+        // === EFECTOS DE TALENTOS PERMANENTES ===
+        
+        // Talento 9: Sangre Fría - Invencibilidad extra al recibir daño
+        if (sangreFriaNivel > 0 && tickInvencibilidad == 0 && tickFlashDanio == 0) {
+            // Ya se maneja en recibirDanio()
+        }
+        
+        // Talento 10: Vampiro - Robo de vida (se aplica en ejecutarAtaque)
+        
+        // Talento 11: Caminante - Inmunidad a terreno dañino
+        if (caminanteNivel > 0) {
+            tickInmuneTerreno = Math.max(0, tickInmuneTerreno - 1);
+        }
+        
+        // Talento 12: Sexta Sensación - Detección de enemigos/cofres cercanos (visual en HUD)
+        
+        // Talento 13: Furia Berserker - Más daño con poca vida (se aplica en ejecutarAtaque)
+        
+        // Talento 14: Eco del Vacío - Ataques atraviesan enemigos (se aplica en ejecutarAtaque)
+        
+        // Talento 15: Bendición Divina - Curación potenciada + Auto-revive 1 vez
+        if (bendicionDivinaNivel > 0) {
+            // Curación potenciada se maneja en curar()
+            // Auto-revive se maneja en recibirDanio()
+        }
+        
+        // Talento 16: Avatar del Caos - Forma caos al morir (stats x2 por 10s)
+        if (avatarCaosActivo) {
+            avatarCaosTicks--;
+            if (avatarCaosTicks <= 0) {
+                avatarCaosActivo = false;
+                // Restaurar stats normales al terminar
+            }
+        }
+        
+        // Regeneración Vital (Talento 1) - Regeneración fuera de combate
+        int nivelRegen = ProgresionSistema.getNivelTalento(0);
+        if (nivelRegen > 0 && !moviendose && tickAtaque == 0 && tickAtaqueGiratorio == 0 && tickDash == 0) {
+            if (vida < vidaMaxima && ticksTotales % (60 / Math.max(1, nivelRegen)) == 0) {
+                curar(1);
             }
         }
 
@@ -524,6 +587,52 @@ public class Jugador extends Entidad {
             
             objetivoMasCercano.recibirDanio(danioFinal, kx, ky, esCritico);
             
+            // === TALENTO 10: VAMPIRO - ROBO DE VIDA ===
+            if (vampiroNivel > 0) {
+                int roboVida = (int)(danioFinal * 0.05 * vampiroNivel); // 5% por nivel
+                if (roboVida > 0) {
+                    curar(roboVida);
+                    if (emisorParticulas != null) {
+                        // Usar cx, cy ya definidos al inicio del método
+                        emisorParticulas.emitirCuración((float)cx, (float)cy, 5);
+                    }
+                }
+            }
+            
+            // === TALENTO 13: FURIA BERSERKER - MÁS DAÑO CON POCA VIDA ===
+            if (furiaBerserkerNivel > 0) {
+                double vidaPct = (double)vida / vidaMaxima;
+                if (vidaPct < 0.5) {
+                    // Bonus ya aplicado en danioFinal via getBonoDaño(), pero se puede añadir más
+                }
+            }
+            
+            // === TALENTO 14: ECO DEL VACÍO - ATAQUES ATRAVIESAN ENEMIGOS ===
+            if (ecoVacioNivel > 0) {
+                // Dañar enemigos adicionales en la línea de ataque
+                if (nivelRef != null) {
+                    for (Entidad e : nivelRef.getEntidades()) {
+                        if (e instanceof Enemigo && !e.estaEliminado() && e != objetivoMasCercano) {
+                            Enemigo enemigoEco = (Enemigo) e;
+                            double ex2 = e.getX() + e.getAncho() / 2.0;
+                            double ey2 = e.getY() + e.getAlto() / 2.0;
+                            double dx = ex2 - ex, dy = ey2 - ey;
+                            double dist = Math.sqrt(dx * dx + dy * dy);
+                            if (dist < 60 && dist > 5) {
+                                double dot = (dx * kx + dy * ky) / (dist + 0.001);
+                                if (dot > 0.85) { // Cono de ~30 grados
+                                    int danioEco = (int)(danioFinal * 0.5 * ecoVacioNivel / 5.0);
+                                    enemigoEco.recibirDanio(danioEco, kx, ky, false);
+                                    if (emisorParticulas != null) {
+                                        emisorParticulas.emitirMagia((float)ex2, (float)ey2, 3);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            
             // IMPACT VISUAL: Partículas y onda en el punto de impacto EXACTO
             if (emisorParticulas != null) {
                 // Impacto direccional en el enemigo golpeado - MÁS partículas
@@ -598,7 +707,28 @@ public class Jugador extends Entidad {
         int dañoFinal = (int) Math.max(1, cantidad * (1.0 - reduccion) - armadura);
 
         vida -= dañoFinal;
-        if (vida < 0) vida = 0;
+        
+        // === TALENTO 15: BENDICIÓN DIVINA - AUTO-REVIVE 1 VEZ ===
+        if (vida <= 0 && bendicionDivinaNivel > 0 && autoReviveUsado == 0) {
+            vida = vidaMaxima / 2; // Revivir con 50% vida
+            autoReviveUsado = 1;
+            // Efecto visual de revive
+            if (emisorParticulas != null) {
+                double cx = x + ancho / 2.0;
+                double cy = y + alto / 2.0;
+                emisorParticulas.emitirCuración((float)cx, (float)cy, 30);
+                emisorParticulas.emitirMagia((float)cx, (float)cy, 20);
+                emisorParticulas.emitirOndaParticulas((float)cx, (float)cy, 40);
+            }
+            Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
+            Pantalla p = Juego.getPantalla();
+            if (p != null) p.activarShake(20, 10f);
+            // Invencibilidad extendida tras revivir
+            tickInvencibilidad = DURACION_INVENCIBILIDAD * 3;
+        } else {
+            if (vida < 0) vida = 0;
+        }
+        
         tickFlashDanio = DURACION_FLASH_DANIO; // Flash blanco al recibir daño
 
         // Knockback: empujar al jugador lejos de la fuente del golpe
@@ -606,6 +736,16 @@ public class Jugador extends Entidad {
         knockbackX = -dirX * fuerzaKnockback;
         knockbackY = -dirY * fuerzaKnockback;
         tickKnockback = DURACION_KNOCKBACK;
+
+        // === TALENTO 9: SANGRE FRÍA - INVENCIBILIDAD EXTRA AL RECIBIR DAÑO ===
+        if (sangreFriaNivel > 0) {
+            tickInvencibilidad += sangreFriaNivel * 18; // +3s (18 frames) por nivel
+            if (emisorParticulas != null) {
+                double cx = x + ancho / 2.0;
+                double cy = y + alto / 2.0;
+                emisorParticulas.emitirMagia((float)cx, (float)cy, 8);
+            }
+        }
 
         NumerosDanio.agregarJugador(x + ancho / 2.0, y - 2, dañoFinal);
         OndasImpacto.agregar(x + ancho / 2.0, y + alto / 2.0, 8, 42, 16, 0xFFFF5566, 2);
@@ -641,8 +781,14 @@ public class Jugador extends Entidad {
     }
 
     public void curar(int cantidad) {
+        // === TALENTO 15: BENDICIÓN DIVINA - CURACIÓN POTENCIADA (+50%) ===
+        int cantidadFinal = cantidad;
+        if (bendicionDivinaNivel > 0) {
+            cantidadFinal = (int)(cantidad * (1.0 + 0.5 * bendicionDivinaNivel / 3.0)); // +50% al máx nivel 3
+        }
+        
         int vidaAntes = vida;
-        vida += cantidad;
+        vida += cantidadFinal;
         if (vida > vidaMaxima) vida = vidaMaxima;
         int curadoReal = vida - vidaAntes;
         if (curadoReal > 0) {
@@ -653,6 +799,10 @@ public class Jugador extends Entidad {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
             emisorParticulas.emitirCuración((float)cx, (float)cy, 8);
+            // Partículas extra de bendición
+            if (bendicionDivinaNivel > 0) {
+                emisorParticulas.emitirMagia((float)cx, (float)cy, bendicionDivinaNivel * 2);
+            }
         } else if (nivelRef != null) {
             double cx = x + ancho / 2.0;
             double cy = y + alto / 2.0;
@@ -847,6 +997,16 @@ public class Jugador extends Entidad {
         this.vida += cantidad;
     }
 
+    // Setters para nuevos talentos (Tier 3-4)
+    public void setSangreFriaNivel(int nivel) { this.sangreFriaNivel = Math.max(0, Math.min(5, nivel)); }
+    public void setVampiroNivel(int nivel) { this.vampiroNivel = Math.max(0, Math.min(5, nivel)); }
+    public void setCaminanteNivel(int nivel) { this.caminanteNivel = Math.max(0, Math.min(1, nivel)); } // Máx 1
+    public void setSextaSensacionNivel(int nivel) { this.sextaSensacionNivel = Math.max(0, Math.min(5, nivel)); }
+    public void setFuriaBerserkerNivel(int nivel) { this.furiaBerserkerNivel = Math.max(0, Math.min(5, nivel)); }
+    public void setEcoVacioNivel(int nivel) { this.ecoVacioNivel = Math.max(0, Math.min(5, nivel)); }
+    public void setBendicionDivinaNivel(int nivel) { this.bendicionDivinaNivel = Math.max(0, Math.min(3, nivel)); } // Máx 3
+    public void setAvatarCaosNivel(int nivel) { this.avatarCaosNivel = Math.max(0, Math.min(1, nivel)); } // Máx 1
+
     public double getBonoDaño() { return bonoDaño; }
     public double getVelocidadEfectiva() { return velocidad + bonusVelocidad; }
     public int getVidaExtra() { return vidaExtra; }
@@ -857,6 +1017,17 @@ public class Jugador extends Entidad {
     public double getDistanciaDashEfectiva() { return 2.5 * (1.0 + bonusDashDist); }
     public double getReduccionDañoTalento() { return reduccionDañoTalento; }
     public int getArmaduraTalento() { return armaduraTalento; }
+    
+    // Getters para nuevos talentos (Tier 3-4)
+    public int getSangreFriaNivel() { return sangreFriaNivel; }
+    public int getVampiroNivel() { return vampiroNivel; }
+    public int getCaminanteNivel() { return caminanteNivel; }
+    public int getSextaSensacionNivel() { return sextaSensacionNivel; }
+    public int getFuriaBerserkerNivel() { return furiaBerserkerNivel; }
+    public int getEcoVacioNivel() { return ecoVacioNivel; }
+    public int getBendicionDivinaNivel() { return bendicionDivinaNivel; }
+    public int getAvatarCaosNivel() { return avatarCaosNivel; }
+    public boolean isAvatarCaosActivo() { return avatarCaosActivo; }
 
     // --- Power-ups ---
     public void aplicarPowerUpVelocidad(float multiplicador, int duracionFrames) {

@@ -489,6 +489,40 @@ public class ProgresionSistema {
         if (talentos[7] > 0) {
             jugador.setVidaExtra(talentos[7] * 20); // +20 vida por nivel (100 al nivel 5)
         }
+        
+        // === NUEVOS TALENTOS (Tier 3-4) ===
+        // Talento 8: Sangre Fría - Invencibilidad extra al recibir daño
+        if (talentos[8] > 0) {
+            jugador.setSangreFriaNivel(talentos[8]);
+        }
+        // Talento 9: Vampiro - Robo de vida
+        if (talentos[9] > 0) {
+            jugador.setVampiroNivel(talentos[9]);
+        }
+        // Talento 10: Caminante - Inmune a terreno dañino
+        if (talentos[10] > 0) {
+            jugador.setCaminanteNivel(talentos[10]);
+        }
+        // Talento 11: Sexta Sensación - Detección
+        if (talentos[11] > 0) {
+            jugador.setSextaSensacionNivel(talentos[11]);
+        }
+        // Talento 12: Furia Berserker - Más daño con poca vida
+        if (talentos[12] > 0) {
+            jugador.setFuriaBerserkerNivel(talentos[12]);
+        }
+        // Talento 13: Eco del Vacío - Ataques atraviesan
+        if (talentos[13] > 0) {
+            jugador.setEcoVacioNivel(talentos[13]);
+        }
+        // Talento 14: Bendición Divina - Curación + Auto-revive (máx 3)
+        if (talentos[14] > 0) {
+            jugador.setBendicionDivinaNivel(talentos[14]);
+        }
+        // Talento 15: Avatar del Caos - Forma caos al morir (máx 1)
+        if (talentos[15] > 0) {
+            jugador.setAvatarCaosNivel(talentos[15]);
+        }
     }
 
     public static int[] getTalentos() { return Arrays.copyOf(talentos, talentos.length); }
