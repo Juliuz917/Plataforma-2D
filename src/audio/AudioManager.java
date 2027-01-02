@@ -39,6 +39,7 @@ public class AudioManager {
     public static final String SFX_MENU = "menu";
     public static final String SFX_COMPRA = "compra";
     public static final String SFX_DAÑO_JUGADOR = "daño_jugador";
+    public static final String SFX_MUSICA_FONDO = "musica_fondo"; // Música de fondo del menú y juego
 
     private volatile boolean habilitado = true;
     private volatile float volumenMaestro = 0.7f;
@@ -46,9 +47,13 @@ public class AudioManager {
     // Cache de datos de audio generados (byte[] por ID de sonido)
     private final Map<String, byte[]> cacheDatos = new HashMap<>();
 
-    // Pool de Clips disponibles y en uso
+    // Pool de Clips disponibles y en uso (para SFX)
     private final Queue<Clip> poolDisponibles = new ArrayDeque<>();
     private final Map<Clip, String> clipsEnUso = new HashMap<>();
+
+    // Clip dedicado para música de fondo (bucle infinito)
+    private Clip clipMusica = null;
+    private boolean musicaActiva = false;
 
     // Formato y disponibilidad de audio, detectada una sola vez al arrancar.
     private final AudioFormat formato;
@@ -75,7 +80,8 @@ public class AudioManager {
     private void precargarTodosLosSonidos() {
         String[] ids = {
             SFX_DISPARO, SFX_GOLPE, SFX_MONEDA, SFX_SUBIDA_NIVEL, SFX_DASH,
-            SFX_CURA, SFX_JEFE, SFX_MENU, SFX_COMPRA, SFX_DAÑO_JUGADOR
+            SFX_CURA, SFX_JEFE, SFX_MENU, SFX_COMPRA, SFX_DAÑO_JUGADOR,
+            SFX_MUSICA_FONDO
         };
         for (String id : ids) {
             try {
@@ -147,6 +153,65 @@ public class AudioManager {
     }
 
     /**
+     * Inicia la música de fondo en bucle infinito.
+     * Si ya está sonando, no hace nada.
+     */
+    public synchronized void iniciarMusica() {
+        if (!habilitado || !audioDisponible || musicaActiva) return;
+        try {
+            byte[] datos = cacheDatos.get(SFX_MUSICA_FONDO);
+            if (datos == null) return;
+
+            clipMusica = (Clip) AudioSystem.getLine(new DataLine.Info(Clip.class, formato));
+            clipMusica.open(formato, datos, 0, datos.length);
+
+            // Aplicar volumen maestro
+            try {
+                FloatControl gain = (FloatControl) clipMusica.getControl(FloatControl.Type.MASTER_GAIN);
+                float db = volumenMaestro > 0f ? (float) (Math.log10(volumenMaestro) * 20.0) : -80.0f;
+                gain.setValue(Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), db)));
+            } catch (IllegalArgumentException ignored) {}
+
+            clipMusica.loop(Clip.LOOP_CONTINUOUSLY);
+            clipMusica.start();
+            musicaActiva = true;
+        } catch (Exception e) {
+            System.err.println("AudioManager: error iniciando música: " + e.getMessage());
+            if (clipMusica != null) {
+                try { clipMusica.close(); } catch (Exception ignored) {}
+                clipMusica = null;
+            }
+        }
+    }
+
+    /**
+     * Detiene la música de fondo si está sonando.
+     */
+    public synchronized void detenerMusica() {
+        if (clipMusica != null) {
+            try {
+                clipMusica.stop();
+                clipMusica.close();
+            } catch (Exception ignored) {}
+            clipMusica = null;
+        }
+        musicaActiva = false;
+    }
+
+    /**
+     * Activa o desactiva la música de fondo.
+     */
+    public void setMusicaActiva(boolean activa) {
+        if (activa && !musicaActiva) {
+            iniciarMusica();
+        } else if (!activa && musicaActiva) {
+            detenerMusica();
+        }
+    }
+
+    public boolean isMusicaActiva() { return musicaActiva; }
+
+    /**
      * Detiene todos los sonidos en reproducción y devuelve sus Clips al pool.
      */
     public synchronized void detenerTodos() {
@@ -214,6 +279,7 @@ public class AudioManager {
         double decay = 0.995;
 
         switch (id) {
+            case SFX_MUSICA_FONDO: frecuenciaBase = 220.0; duracionMs = 8000; decay = 0.9995; break; // Música larga y melódica
             case SFX_DISPARO:    frecuenciaBase = 800.0;  duracionMs = 120; decay = 0.98;  break;
             case SFX_GOLPE:      frecuenciaBase = 150.0;  duracionMs = 250; decay = 0.99;  break;
             case SFX_MONEDA:     frecuenciaBase = 1200.0; duracionMs = 180; decay = 0.97;  break;
@@ -229,28 +295,83 @@ public class AudioManager {
         int samples = (int) (SAMPLE_RATE * duracionMs / 1000.0);
         byte[] datos = new byte[samples * 2]; // 16-bit mono = 2 bytes por sample
 
-        double fase = 0.0;
-        double paso = 2.0 * Math.PI * frecuenciaBase / SAMPLE_RATE;
-        double amplitud = 0.3;
+        if (id.equals(SFX_MUSICA_FONDO)) {
+            // --- Música de fondo: melodía simple con arpegio y bajo ---
+            // Progresión de acordes: Am - F - C - G (ciclo de 4 acordes, 2 segundos cada uno)
+            double[] acordes = { 220.0, 174.6, 130.8, 98.0 }; // A3, F3, C3, G2 (bajo)
+            double[] notasMelodia = { 440.0, 392.0, 349.2, 329.6, 392.0, 440.0, 493.9, 440.0 }; // Melodía en La menor
+            int duracionAcorde = samples / 4; // 4 acordes en el loop
+            int pasoMelodia = samples / notasMelodia.length;
 
-        for (int i = 0; i < samples; i++) {
-            // Mezcla de dos osciladores para timbre más rico
-            double muestra = Math.sin(fase) * 0.6 + Math.sin(fase * 2) * 0.4;
-            // Envolvente de decaimiento exponencial
-            muestra *= amplitud;
-            amplitud *= decay;
+            double faseBajo = 0.0;
+            double faseMelodia = 0.0;
+            double pasoBajo = 2.0 * Math.PI * 110.0 / SAMPLE_RATE; // A2 para bajo
+            double amplitudBajo = 0.15;
+            double amplitudMelodia = 0.2;
 
-            // Añadir un poco de ruido para textura (sonidos de impacto/daño)
-            if (id.equals(SFX_GOLPE) || id.equals(SFX_DAÑO_JUGADOR)) {
-                muestra += (Math.random() - 0.5) * 0.1 * amplitud;
+            for (int i = 0; i < samples; i++) {
+                // Determinar acorde actual (ciclo de 4)
+                int indiceAcorde = (i / duracionAcorde) % 4;
+                double frecuenciaAcorde = acordes[indiceAcorde];
+                double pasoAcorde = 2.0 * Math.PI * frecuenciaAcorde / SAMPLE_RATE;
+
+                // Bajo: fundamental del acorde actual
+                double muestraBajo = Math.sin(faseBajo) * amplitudBajo;
+                faseBajo += pasoAcorde * 0.5; // Bajo toca a media velocidad (octava abajo)
+
+                // Melodía: avanza una nota cada pasoMelodia
+                int indiceNota = (i / pasoMelodia) % notasMelodia.length;
+                double frecuenciaNota = notasMelodia[indiceNota];
+                double pasoNota = 2.0 * Math.PI * frecuenciaNota / SAMPLE_RATE;
+                double muestraMelodia = Math.sin(faseMelodia) * amplitudMelodia;
+                faseMelodia += pasoNota;
+
+                // Acorde: terceras y quintas sobre el bajo
+                double muestraAcorde = (
+                    Math.sin(faseBajo * 1.0) * 0.1 +
+                    Math.sin(faseBajo * 1.25) * 0.08 + // tercera mayor
+                    Math.sin(faseBajo * 1.5) * 0.06    // quinta justa
+                );
+
+                // Mezcla: bajo + acorde + melodía
+                double muestra = muestraBajo + muestraAcorde + muestraMelodia;
+
+                // Envolvente suave (fade in/out para evitar clics en el loop)
+                double envolvente = 1.0;
+                if (i < 100) envolvente = i / 100.0;          // Fade in
+                if (i > samples - 100) envolvente = (samples - i) / 100.0; // Fade out
+
+                muestra *= envolvente * 0.5; // Volumen general de la música
+
+                short sample16 = (short) (muestra * 32767);
+                datos[i * 2] = (byte) (sample16 & 0xFF);
+                datos[i * 2 + 1] = (byte) ((sample16 >> 8) & 0xFF);
             }
+        } else {
+            // --- SFX normales (sonidos cortos de efecto) ---
+            double fase = 0.0;
+            double paso = 2.0 * Math.PI * frecuenciaBase / SAMPLE_RATE;
+            double amplitud = 0.3;
 
-            short sample16 = (short) (muestra * 32767);
-            // Little-endian 16-bit mono
-            datos[i * 2] = (byte) (sample16 & 0xFF);
-            datos[i * 2 + 1] = (byte) ((sample16 >> 8) & 0xFF);
+            for (int i = 0; i < samples; i++) {
+                // Mezcla de dos osciladores para timbre más rico
+                double muestra = Math.sin(fase) * 0.6 + Math.sin(fase * 2) * 0.4;
+                // Envolvente de decaimiento exponencial
+                muestra *= amplitud;
+                amplitud *= decay;
 
-            fase += paso;
+                // Añadir un poco de ruido para textura (sonidos de impacto/daño)
+                if (id.equals(SFX_GOLPE) || id.equals(SFX_DAÑO_JUGADOR)) {
+                    muestra += (Math.random() - 0.5) * 0.1 * amplitud;
+                }
+
+                short sample16 = (short) (muestra * 32767);
+                // Little-endian 16-bit mono
+                datos[i * 2] = (byte) (sample16 & 0xFF);
+                datos[i * 2 + 1] = (byte) ((sample16 >> 8) & 0xFF);
+
+                fase += paso;
+            }
         }
         return datos;
     }

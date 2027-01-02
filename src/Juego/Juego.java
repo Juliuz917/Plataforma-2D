@@ -120,6 +120,8 @@ public class Juego extends Canvas implements Runnable {
         audio = new AudioManager();
         // Cargar preferencias persistentes (sonido, volumen y modo de ventana) antes de crear la ventana
         OpcionesSistema.cargar(audio);
+        // Iniciar música de fondo (bucle infinito, respetará configuración de audio)
+        audio.iniciarMusica();
 
         ventana = new JFrame(NOMBRE);
         ventana.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
