@@ -30,7 +30,9 @@ public class ProgresionSistema {
     // Talentos permanentes (índice = nivel del talento, 0 = no desbloqueado)
     // 0: Regeneración de vida, 1: Crítico mejorado, 2: Dash mejorado, 3: Aura de oro, 4: Resistencia elemental
     // 5: Reflejos Felinos, 6: Golpe Demoledor, 7: Vida Extra
-    private static int[] talentos = new int[8];
+    // 8: Sangre Fría, 9: Vampiro, 10: Caminante, 11: Sexta Sensación
+    // 12: Furia Berserker, 13: Eco del Vacío, 14: Bendición Divina, 15: Avatar del Caos
+    private static int[] talentos = new int[16];
 
     // Logros desbloqueados (bitmask)
     private static int logrosDesbloqueados = 0;
