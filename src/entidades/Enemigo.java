@@ -77,6 +77,11 @@ public class Enemigo extends Entidad {
     private boolean puedeAtravesarParedes = false; // ESPECTRO puede atravesar paredes
     private boolean seCuraEnCesped = false; // SILVANO se cura en césped
     private int tickCuracion = 0; // Cooldown de curación para SILVANO
+    // Fases del jefe - estados de ataque especiales
+    private int tickDashJefe = 0; // Cooldown de dash del jefe (fase 2+)
+    private int tickAtaqueCircular = 0; // Cooldown de disparo circular (fase 3)
+    private boolean enFaseTransicion = false; // Si el jefe está en transición de fase
+    private int tickTransicion = 0; // Duración de la transición visual
     private boolean puedeVolar = false; // MURCIELAGO puede volar sobre paredes y obstáculos
     private boolean ataqueADistancia = false; // ESQUELETO puede disparar proyectiles
 
@@ -278,9 +283,9 @@ public class Enemigo extends Entidad {
 
     /**
      * Gestiona las fases del jefe: cambia comportamiento según % de vida restante.
-     * Fase 1 (100%-60%): Movimiento normal, ataque por contacto.
-     * Fase 2 (60%-30%): Más rápido, dispara proyectiles hacia el jugador.
-     * Fase 3 (30%-0%): Muy rápido, dispara proyectiles y invoca séquitos.
+     * Fase 1 (100%-60%): Movimiento normal, ataque por contacto, salto ocasional.
+     * Fase 2 (60%-30%): Más rápido, dispara proyectiles hacia el jugador, dash ocasional.
+     * Fase 3 (30%-0%): Muy rápido, dispara en 8 direcciones, invoca séquios frecuentes, aura roja.
      */
     private void actualizarFaseJefe() {
         int nuevaFase = faseActual;
@@ -292,25 +297,41 @@ public class Enemigo extends Entidad {
 
         if (nuevaFase != faseActual) {
             faseActual = nuevaFase;
+            enFaseTransicion = true;
+            tickTransicion = 60; // 1 segundo de transición visual
             System.out.println("=== JEFE FASE " + faseActual + " ===");
-            // Onda expansiva violácea + sacudida de pantalla al cambiar de fase
+            // Onda expansiva masiva + sacudida fuerte al cambiar de fase
             double jcx = x + ancho / 2.0;
             double jcy = y + alto / 2.0;
             OndasImpacto.ondaJefe(jcx, jcy);
             if (emisorParticulas != null) {
-                emisorParticulas.emitirOndaParticulas((float) jcx, (float) jcy, 20);
+                emisorParticulas.emitirOndaParticulas((float) jcx, (float) jcy, 30);
             }
             Pantalla pantalla = Juego.getPantalla();
-            if (pantalla != null) pantalla.activarShake(14, 8f);
-            // Aumentar velocidad en fases posteriores (no acumulativo: fase2=1.3x, fase3=1.5x sobre base)
+            if (pantalla != null) pantalla.activarShake(20, 12f);
+            Juego.getAudio().reproducir(AudioManager.SFX_JEFE);
+            // Aumentar velocidad en fases posteriores
             if (faseActual == 2) {
-                velocidadBase = tipo.velocidad * 1.3;
+                velocidadBase = tipo.velocidad * 1.4;
             } else if (faseActual == 3) {
-                velocidadBase = tipo.velocidad * 1.5;
+                velocidadBase = tipo.velocidad * 1.8;
             }
         }
 
-        // Fase 2 y 3: jefe dispara proyectiles ocasionalmente
+        // Manejar transición de fase (contador regresivo)
+        if (enFaseTransicion) {
+            tickTransicion--;
+            if (tickTransicion <= 0) {
+                enFaseTransicion = false;
+            }
+        }
+
+        // Fase 1: salto ocasional hacia el jugador
+        if (faseActual == 1 && tickAtaque % 120 == 0 && tickKnockback == 0) {
+            saltoHaciaJugador();
+        }
+
+        // Fase 2 y 3: jefe dispara proyectiles hacia el jugador
         if (faseActual >= 2) {
             tickDisparoFase2++;
             if (tickDisparoFase2 >= 90) { // 1.5 segundos a 60 FPS
@@ -319,12 +340,36 @@ public class Enemigo extends Entidad {
             }
         }
 
-        // Fase 3: jefe invoca séquitos ocasionalmente
+        // Fase 2: dash ocasional hacia el jugador (embestida)
+        if (faseActual == 2 && tickDashJefe > 0) {
+            tickDashJefe--;
+        }
+        if (faseActual == 2 && tickDashJefe == 0 && tickAtaque % 180 == 0 && tickKnockback == 0) {
+            dashHaciaJugador();
+            tickDashJefe = 180; // 3 segundos de cooldown
+        }
+
+        // Fase 3: disparo circular en 8 direcciones
         if (faseActual == 3) {
+            tickAtaqueCircular++;
+            if (tickAtaqueCircular >= 150) { // 2.5 segundos
+                tickAtaqueCircular = 0;
+                dispararProyectilCircular();
+            }
+
+            // Fase 3: invoca séquios más frecuentes
             tickInvocarSiguientes++;
-            if (tickInvocarSiguientes >= 300 && nivelRef != null && nivelRef.getEnemigos().size() < nivelRef.getEnemigosMaximosOleada()) { // 5 segundos
+            if (tickInvocarSiguientes >= 200 && nivelRef != null && nivelRef.getEnemigos().size() < nivelRef.getEnemigosMaximosOleada()) { // ~3.3 segundos
                 tickInvocarSiguientes = 0;
                 invocarSecuaces();
+                // Efecto visual de invocación
+                double icx = x + ancho / 2.0;
+                double icy = y + alto / 2.0;
+                if (emisorParticulas != null) {
+                    emisorParticulas.emitirOndaParticulas((float) icx, (float) icy, 15);
+                }
+                Pantalla pantalla = Juego.getPantalla();
+                if (pantalla != null) pantalla.activarShake(8, 5f);
             }
         }
     }
@@ -349,6 +394,100 @@ public class Enemigo extends Entidad {
             );
             nivelRef.agregarProyectil(proj);
             Juego.getAudio().reproducir(AudioManager.SFX_DISPARO);
+        }
+    }
+
+    /**
+     * Fase 3: Dispara proyectiles en 8 direcciones alrededor del jefe.
+     * Crea un patrón de "explosión" que obliga al jugador a moverse.
+     */
+    private void dispararProyectilCircular() {
+        if (objetivo == null || nivelRef == null) return;
+
+        int numProyectiles = 8;
+        double anguloBase = Math.random() * Math.PI * 2;
+        int dañoFase3 = 8;
+
+        for (int i = 0; i < numProyectiles; i++) {
+            double angulo = anguloBase + (Math.PI * 2 * i) / numProyectiles;
+            double dx = Math.cos(angulo);
+            double dy = Math.sin(angulo);
+            Proyectil proj = new Proyectil(
+                x + ancho / 2.0, y + alto / 2.0,
+                dx, dy,
+                4.0,           // Velocidad un poco más lenta
+                dañoFase3,     // Daño moderado
+                Sprite.proyectilJefe
+            );
+            nivelRef.agregarProyectil(proj);
+        }
+        Juego.getAudio().reproducir(AudioManager.SFX_DISPARO);
+
+        // Efecto visual: partículas en el centro al disparar
+        double jcx = x + ancho / 2.0;
+        double jcy = y + alto / 2.0;
+        if (emisorParticulas != null) {
+            emisorParticulas.emitirImpacto((float) jcx, (float) jcy, 12);
+        }
+        Pantalla pantalla = Juego.getPantalla();
+        if (pantalla != null) pantalla.activarShake(6, 4f);
+    }
+
+    /**
+     * Fase 1: El jefe salta hacia la posición del jugador.
+     * Aplica knockback breve al aterrizar para dar impacto visual.
+     */
+    private void saltoHaciaJugador() {
+        if (objetivo == null || nivelRef == null) return;
+
+        double dx = objetivo.getX() + objetivo.getAncho() / 2.0 - (x + ancho / 2.0);
+        double dy = objetivo.getY() + objetivo.getAlto() / 2.0 - (y + alto / 2.0);
+        double dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > 0) {
+            dx = (dx / dist) * 6.0;  // Fuerza del salto
+            dy = (dy / dist) * 6.0;
+            knockbackX = dx;
+            knockbackY = dy;
+            tickKnockback = 12; // Duración del salto
+            Juego.getAudio().reproducir(AudioManager.SFX_DASH);
+
+            // Partículas al iniciar el salto
+            double jcx = x + ancho / 2.0;
+            double jcy = y + alto / 2.0;
+            if (emisorParticulas != null) {
+                emisorParticulas.emitirImpacto((float) jcx, (float) jcy, 8);
+            }
+        }
+    }
+
+    /**
+     * Fase 2: El jefe hace un dash rápido hacia el jugador (embestida).
+     * Más veloz que el salto normal, con knockback fuerte.
+     */
+    private void dashHaciaJugador() {
+        if (objetivo == null || nivelRef == null) return;
+
+        double dx = objetivo.getX() + objetivo.getAncho() / 2.0 - (x + ancho / 2.0);
+        double dy = objetivo.getY() + objetivo.getAlto() / 2.0 - (y + alto / 2.0);
+        double dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > 0) {
+            dx = (dx / dist) * 9.0;  // Fuerza del dash (más rápido que salto)
+            dy = (dy / dist) * 9.0;
+            knockbackX = dx;
+            knockbackY = dy;
+            tickKnockback = 10;
+            Juego.getAudio().reproducir(AudioManager.SFX_DASH);
+
+            // Partículas al iniciar el dash
+            double jcx = x + ancho / 2.0;
+            double jcy = y + alto / 2.0;
+            if (emisorParticulas != null) {
+                emisorParticulas.emitirImpacto((float) jcx, (float) jcy, 15);
+            }
+            Pantalla pantalla = Juego.getPantalla();
+            if (pantalla != null) pantalla.activarShake(10, 6f);
         }
     }
 

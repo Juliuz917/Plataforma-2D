@@ -29,6 +29,8 @@ public class EstadoJugando extends EstadoJuego {
     private int tickAnimHud = 0;
     private int tickAnuncioOleada = 0; // Frames que se muestra el anuncio de nueva oleada
     private int oleadaPrevia = 1; // Para detectar cambio de oleada y mostrar anuncio
+    private int faseJefePrevia = 0; // Para detectar cambio de fase del jefe
+    private int tickAnuncioFaseJefe = 0; // Frames que se muestra el anuncio de nueva fase
     private int killStreak = 0; // Racha de enemigos eliminados sin recibir daño
     private int enemigosEliminadosPrevio = 0; // Para detectar nuevos asesinatos
     private long tickSobrevivencia = 0; // Ticks totales sobrevividos (temporizador)
@@ -181,6 +183,24 @@ public class EstadoJugando extends EstadoJuego {
         // Decrementar temporizador de anuncio de oleada
         if (tickAnuncioOleada > 0) {
             tickAnuncioOleada--;
+        }
+
+        // Detectar cambio de fase del jefe para anuncio visual
+        for (Enemigo enemigo : nivel.getEnemigos()) {
+            if (enemigo.esJefe()) {
+                int faseActual = enemigo.getFaseActual();
+                if (faseActual != faseJefePrevia && faseActual > 0) {
+                    tickAnuncioFaseJefe = 180; // 3 segundos de anuncio
+                    Juego.getAudio().reproducir(AudioManager.SFX_SUBIDA_NIVEL);
+                }
+                faseJefePrevia = faseActual;
+                break;
+            }
+        }
+
+        // Decrementar temporizador de anuncio de fase del jefe
+        if (tickAnuncioFaseJefe > 0) {
+            tickAnuncioFaseJefe--;
         }
 
         // Reset kill streak si el jugador recibió daño
@@ -359,6 +379,23 @@ public class EstadoJugando extends EstadoJuego {
             if (enemigo.esJefe()) {
                 int colorJefe = EstiloUI.mezclar(0xFFFF3344, 0xFFFFAA55, pulso);
                 EstiloUI.textoCentrado(rs, "¡JEFE DETECTADO!", centroX, 108, colorJefe, 2);
+
+                // Anuncio de fase del jefe (deslizamiento con ease-out)
+                if (tickAnuncioFaseJefe > 0) {
+                    float progresoAnuncio = 1f - (tickAnuncioFaseJefe / 180f);
+                    float slideY = EstiloUI.deslizEntrada(tickAnuncioFaseJefe, 20, 60);
+                    int colorFase = EstiloUI.mezclar(0xFFFF0000, 0xFFFFFFFF, pulso);
+                    EstiloUI.textoCentrado(rs, "FASE " + enemigo.getFaseActual(), centroX, 160 + (int)slideY, colorFase, 2);
+                    String textoFase = switch (enemigo.getFaseActual()) {
+                        case 1 -> "¡EL JEFE DESPIERTA!";
+                        case 2 -> "¡EL JEFE SE ENFURECE!";
+                        case 3 -> "¡FASE CRÍTICA!";
+                        default -> "";
+                    };
+                    if (!textoFase.isEmpty()) {
+                        EstiloUI.textoCentradoSinSombra(rs, textoFase, centroX, 180 + (int)slideY, EstiloUI.TEXTO_SUAVE, 1);
+                    }
+                }
                 break;
             }
         }
